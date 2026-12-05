@@ -9,6 +9,10 @@ on:
     paths-ignore:
       - '**.md'
       - 'docs/**'
+  # Reintento automático: si el último commit de main no tiene release
+  # (p.ej. falló Android), se vuelve a compilar cada 2 horas.
+  schedule:
+    - cron: '17 */2 * * *'
   workflow_dispatch:
     inputs:
       channel:
@@ -36,14 +40,26 @@ jobs:
       build: ${{ steps.v.outputs.build }}
       tag: ${{ steps.v.outputs.tag }}
       label: ${{ steps.v.outputs.label }}
+      skip: ${{ steps.v.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
       - id: v
         shell: bash
         env:
           INPUT_CHANNEL: ${{ github.event.inputs.channel }}
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          COMMIT_MSG=$(git log -1 --pretty=%B)
+          SHA=$(git rev-parse HEAD)
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if gh release list --limit 100 --json targetCommitish --jq '.[].targetCommitish' | grep -q "^$SHA$"; then
+              echo "El commit $SHA ya tiene release; nada que reintentar."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
           VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version:\s*//; s/\+.*//' | tr -d '[:space:]')
           BUILD=${GITHUB_RUN_NUMBER}
           CHANNEL=dev
@@ -67,6 +83,8 @@ jobs:
           fi
 
   test:
+    needs: [prepare]
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,6 +100,7 @@ jobs:
 
   windows:
     needs: [prepare, test]
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -135,6 +154,7 @@ jobs:
 
   android:
     needs: [prepare, test]
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -188,8 +208,9 @@ jobs:
 
   release:
     needs: [prepare, windows, android]
-    # Publica aunque falle Android (p.ej. faltan secrets) siempre que Windows esté listo.
-    if: ${{ always() && needs.windows.result == 'success' }}
+    # Solo se publica si Windows Y Android se han compilado. Si uno falla no se
+    # sube nada y el reintento programado lo vuelve a intentar más tarde.
+    if: ${{ needs.windows.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -207,7 +228,6 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           LABEL: ${{ needs.prepare.outputs.label }}
           BUILD: ${{ needs.prepare.outputs.build }}
-          ANDROID_RESULT: ${{ needs.android.result }}
         run: |
           ls -la dist
           PREV=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)
@@ -223,10 +243,6 @@ jobs:
             echo "### Descargas"
             echo "- **Windows**: instalador \`*-setup.exe\` (recomendado, se actualiza solo) o zip portable."
             echo "- **Android**: APK firmado (arm64)."
-            if [ "$ANDROID_RESULT" != "success" ]; then
-              echo
-              echo "> ⚠️ El APK de Android no se generó en esta build (falló el job o faltan los secrets de firma)."
-            fi
           } > notes.md
           FLAGS="--title \"IPVE $LABEL\" --notes-file notes.md --target $GITHUB_SHA"
           if [ "$CHANNEL" = "dev" ]; then FLAGS="$FLAGS --prerelease"; else FLAGS="$FLAGS --latest"; fi
