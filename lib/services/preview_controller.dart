@@ -85,7 +85,7 @@ class PreviewController extends ChangeNotifier {
   String _keyOf(MediaClip c) =>
       '${c.id}|${c.path}|${c.speed}|${c.volume}|'
       '${c.rotation}|${c.flipH}|${c.flipV}|${c.fill}|'
-      '${editor.project.isMuted('v')}|${colorFilters(c.adjust)}';
+      '${editor.project.isMuted('v')}|${colorFilters(c.adjust)}|${c.fx.toJson()}';
 
   void _onEditorChanged() {
     // Si cambian los ajustes del clip actual, se reaplican.
@@ -125,6 +125,28 @@ class PreviewController extends ChangeNotifier {
     }
     if (c.flipH) f.add('hflip');
     if (c.flipV) f.add('vflip');
+    final fx = c.fx;
+    if (fx.angle != 0) {
+      final a = '${fx.angle}*PI/180';
+      f.add('rotate=a=$a:ow=rotw($a):oh=roth($a):c=black@0');
+    }
+    if (fx.pixelate > 0) {
+      final b = (2 + fx.pixelate * 30).round();
+      f.add('scale=w=trunc(iw/$b):h=trunc(ih/$b)');
+      f.add('scale=iw*$b:ih*$b:flags=neighbor');
+    }
+    if (fx.hasZoom) {
+      // En la vista previa se muestra el encuadre del inicio del clip.
+      f.add('crop=w=iw/${fx.zoom0}:h=ih/${fx.zoom0}'
+          ':x=(iw-ow)/2*(1+${fx.px0}):y=(ih-oh)/2*(1+${fx.py0})');
+    }
+    if (fx.border > 0) {
+      f.add('drawbox=x=0:y=0:w=iw:h=ih:t=ih*${fx.border}:'
+          'color=0x${(fx.borderColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}');
+    }
+    if (fx.opacity < 1) {
+      f.add('colorchannelmixer=rr=${fx.opacity}:gg=${fx.opacity}:bb=${fx.opacity}');
+    }
     final col = colorFilters(c.adjust);
     if (col.isNotEmpty) f.add(col);
     await _setProp('vf', f.isEmpty ? '' : 'lavfi=[${f.join(',')}]');

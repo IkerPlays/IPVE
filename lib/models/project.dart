@@ -73,6 +73,89 @@ class Adjustments {
   );
 }
 
+
+/// Movimiento y efectos de vídeo por clip (tanda 2).
+class ClipFx {
+  bool reverse;
+  double angle; // rotación libre en grados (-180..180)
+  double zoom0, zoom1; // 1..4 (Ken Burns de inicio a fin)
+  double px0, py0, px1, py1; // desplazamiento -1..1
+  double opacity; // 0..1
+  String bg; // 'black' | 'blur' | 'color'
+  int bgColor; // RGB
+  double border; // grosor relativo al alto (0..0.05)
+  int borderColor;
+  double pixelate; // 0..1
+
+  ClipFx({
+    this.reverse = false,
+    this.angle = 0,
+    this.zoom0 = 1,
+    this.zoom1 = 1,
+    this.px0 = 0,
+    this.py0 = 0,
+    this.px1 = 0,
+    this.py1 = 0,
+    this.opacity = 1,
+    this.bg = 'black',
+    this.bgColor = 0x1E3A8A,
+    this.border = 0,
+    this.borderColor = 0xFFFFFF,
+    this.pixelate = 0,
+  });
+
+  bool get animated =>
+      zoom0 != zoom1 || px0 != px1 || py0 != py1;
+  bool get hasZoom => zoom0 != 1 || zoom1 != 1 || px0 != 0 || py0 != 0 || px1 != 0 || py1 != 0;
+  bool get isNeutral =>
+      !reverse &&
+      angle == 0 &&
+      !hasZoom &&
+      opacity == 1 &&
+      bg == 'black' &&
+      border == 0 &&
+      pixelate == 0;
+
+  ClipFx copy() => ClipFx.fromJson(toJson());
+
+  Map<String, dynamic> toJson() => {
+    'reverse': reverse,
+    'angle': angle,
+    'zoom0': zoom0,
+    'zoom1': zoom1,
+    'px0': px0,
+    'py0': py0,
+    'px1': px1,
+    'py1': py1,
+    'opacity': opacity,
+    'bg': bg,
+    'bgColor': bgColor,
+    'border': border,
+    'borderColor': borderColor,
+    'pixelate': pixelate,
+  };
+
+  factory ClipFx.fromJson(Map<String, dynamic> j) {
+    double d(String k, double def) => (j[k] ?? def).toDouble();
+    return ClipFx(
+      reverse: j['reverse'] ?? false,
+      angle: d('angle', 0),
+      zoom0: d('zoom0', 1),
+      zoom1: d('zoom1', 1),
+      px0: d('px0', 0),
+      py0: d('py0', 0),
+      px1: d('px1', 0),
+      py1: d('py1', 0),
+      opacity: d('opacity', 1),
+      bg: j['bg'] ?? 'black',
+      bgColor: j['bgColor'] ?? 0x1E3A8A,
+      border: d('border', 0),
+      borderColor: j['borderColor'] ?? 0xFFFFFF,
+      pixelate: d('pixelate', 0),
+    );
+  }
+}
+
 /// MediaClip de la pista principal de vídeo/imagen. Los clips se reproducen en
 /// secuencia (pista magnética, como CapCut).
 class MediaClip {
@@ -95,6 +178,7 @@ class MediaClip {
   bool flipV;
   bool fill; // true = rellenar (recorta), false = ajustar (barras negras)
   Adjustments adjust;
+  ClipFx fx;
   String? thumbPath;
   List<String> strip; // miniaturas repartidas por el clip original
   String transition; // transición hacia el clip siguiente
@@ -120,12 +204,14 @@ class MediaClip {
     this.flipV = false,
     this.fill = false,
     Adjustments? adjust,
+    ClipFx? fx,
     this.thumbPath,
     List<String>? strip,
     this.transition = 'none',
     this.transitionMs = 600,
   }) : id = id ?? newId(),
        strip = strip ?? [],
+       fx = fx ?? ClipFx(),
        adjust = adjust ?? Adjustments();
 
   /// Duración en la línea de tiempo (tras aplicar la velocidad).
@@ -151,6 +237,7 @@ class MediaClip {
     flipV: flipV,
     fill: fill,
     adjust: adjust.copy(),
+    fx: fx.copy(),
     thumbPath: thumbPath,
     strip: List.of(strip),
     transition: transition,
@@ -177,6 +264,7 @@ class MediaClip {
     'flipV': flipV,
     'fill': fill,
     'adjust': adjust.toJson(),
+    'fx': fx.toJson(),
     'thumbPath': thumbPath,
     'strip': strip,
     'transition': transition,
@@ -208,6 +296,9 @@ class MediaClip {
     adjust: j['adjust'] == null
         ? null
         : Adjustments.fromJson(Map<String, dynamic>.from(j['adjust'])),
+    fx: j['fx'] == null
+        ? null
+        : ClipFx.fromJson(Map<String, dynamic>.from(j['fx'])),
     thumbPath: j['thumbPath'],
     strip: (j['strip'] as List?)?.cast<String>(),
     transition: j['transition'] ?? 'none',

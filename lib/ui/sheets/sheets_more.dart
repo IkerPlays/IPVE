@@ -643,3 +643,156 @@ Future<void> showMarkerDialog(BuildContext context, EditorState ed, Marker m) {
     ),
   );
 }
+
+
+// ---- Movimiento y efectos (tanda 2) ---------------------------------------------------
+
+Future<void> showMotionSheet(BuildContext context, EditorState ed) {
+  return _sheet(
+    context,
+    (_) => StatefulBuilder(
+      builder: (ctx, setS) {
+        final c = ed.selectedClip;
+        if (c == null) return const SizedBox();
+        final fx = c.fx;
+        void set(void Function() f) {
+          f();
+          ed.touch();
+          setS(() {});
+        }
+
+        void end() => ed.commit(label: 'Movimiento y efectos');
+        String pct(double v) => '${(v * 100).round()}%';
+        const colors = [0x1E3A8A, 0x7C3AED, 0xBE123C, 0x047857, 0xF59E0B, 0xFFFFFF];
+        Widget swatches(int current, void Function(int) pick) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              for (final col in colors)
+                GestureDetector(
+                  onTap: () {
+                    set(() => pick(col));
+                    end();
+                  },
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: Color(0xFF000000 | col),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: current == col ? kAccent : Colors.white24,
+                        width: current == col ? 3 : 1,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Center(
+                child: Text(
+                  'Movimiento y efectos',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (c.kind == ClipKind.video)
+                SwitchListTile(
+                  dense: true,
+                  title: const Text('Reproducir al revés'),
+                  subtitle: const Text(
+                    'Solo en la exportación (usa RAM: ideal para clips cortos)',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: fx.reverse,
+                  onChanged: (v) {
+                    set(() => fx.reverse = v);
+                    end();
+                  },
+                ),
+              _slider('Rotación libre', '${fx.angle.round()}°', fx.angle, -180, 180,
+                  (v) => set(() => fx.angle = v), end),
+              _slider('Opacidad', pct(fx.opacity), fx.opacity, 0, 1,
+                  (v) => set(() => fx.opacity = v), end),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: Text('Zoom y desplazamiento (Ken Burns: de inicio a fin)',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
+              _slider('Zoom inicial', '${fx.zoom0.toStringAsFixed(2)}×', fx.zoom0, 1, 4,
+                  (v) => set(() => fx.zoom0 = v), end),
+              _slider('Zoom final', '${fx.zoom1.toStringAsFixed(2)}×', fx.zoom1, 1, 4,
+                  (v) => set(() => fx.zoom1 = v), end),
+              _slider('Posición inicial X', pct(fx.px0), fx.px0, -1, 1,
+                  (v) => set(() => fx.px0 = v), end),
+              _slider('Posición inicial Y', pct(fx.py0), fx.py0, -1, 1,
+                  (v) => set(() => fx.py0 = v), end),
+              _slider('Posición final X', pct(fx.px1), fx.px1, -1, 1,
+                  (v) => set(() => fx.px1 = v), end),
+              _slider('Posición final Y', pct(fx.py1), fx.py1, -1, 1,
+                  (v) => set(() => fx.py1 = v), end),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text('Fondo (cuando el clip no rellena el encuadre)',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(spacing: 8, children: [
+                  for (final b in const {
+                    'black': 'Negro',
+                    'blur': 'Desenfocado',
+                    'color': 'Color',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(b.value),
+                      selected: fx.bg == b.key,
+                      onSelected: (_) {
+                        set(() => fx.bg = b.key);
+                        end();
+                      },
+                    ),
+                ]),
+              ),
+              if (fx.bg == 'color')
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: swatches(fx.bgColor, (col) => fx.bgColor = col),
+                ),
+              _slider('Borde', fx.border == 0 ? 'Sin borde' : pct(fx.border * 20),
+                  fx.border, 0, 0.05, (v) => set(() => fx.border = v), end),
+              if (fx.border > 0)
+                swatches(fx.borderColor, (col) => fx.borderColor = col),
+              _slider('Mosaico (pixelar)', pct(fx.pixelate), fx.pixelate, 0, 1,
+                  (v) => set(() => fx.pixelate = v), end),
+              TextButton(
+                onPressed: () {
+                  c.fx = ClipFx();
+                  ed.touch();
+                  end();
+                  setS(() {});
+                },
+                child: const Text('Restablecer'),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text(
+                  'La vista previa muestra el encuadre inicial; el movimiento completo se ve al exportar. En Android estos efectos aún no se exportan.',
+                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}

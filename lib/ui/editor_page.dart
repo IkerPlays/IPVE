@@ -463,6 +463,11 @@ class _Toolbar extends StatelessWidget {
               () => showClipVolumeSheet(ctx, ed),
             ),
           _Tool(Icons.tune, 'Ajustes', () => showAdjustSheet(ctx, ed)),
+          _Tool(
+            Icons.animation,
+            'Movimiento',
+            () => showMotionSheet(ctx, ed),
+          ),
           _Tool(Icons.auto_awesome, 'Filtros', () => showFilterSheet(ctx, ed)),
           if (i < ed.project.clips.length - 1)
             _Tool(

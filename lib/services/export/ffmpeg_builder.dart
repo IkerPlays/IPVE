@@ -159,11 +159,14 @@ FfmpegJob buildFfmpegJob({
     final durS = c.durationMs / 1000;
     final v = <String>[];
 
+    final fx = c.fx;
     if (isImg) {
       v.add('setpts=PTS-STARTPTS');
     } else {
       v.add('trim=start=${_s(c.inMs / 1000)}:end=${_s(c.outMs / 1000)}');
-      v.add('setpts=(PTS-STARTPTS)/${_s(c.speed)}');
+      v.add('setpts=PTS-STARTPTS');
+      if (fx.reverse) v.add('reverse');
+      v.add('setpts=PTS/${_s(c.speed)}');
     }
     v.add('fps=$fps');
     switch (c.rotation % 360) {
@@ -176,14 +179,61 @@ FfmpegJob buildFfmpegJob({
     }
     if (c.flipH) v.add('hflip');
     if (c.flipV) v.add('vflip');
+    if (fx.angle != 0) {
+      final a = '${_s(fx.angle)}*PI/180';
+      v.add('rotate=a=$a:ow=rotw($a):oh=roth($a):c=black@0');
+    }
+    if (fx.pixelate > 0) {
+      final b = (2 + fx.pixelate * 30).round();
+      v.add('scale=w=max(2\\,trunc(iw/$b)):h=max(2\\,trunc(ih/$b)):flags=bilinear');
+      v.add('scale=iw*$b:ih*$b:flags=neighbor');
+    }
     if (c.fill) {
       v.add('scale=$w:$h:force_original_aspect_ratio=increase:flags=bicubic');
       v.add('crop=$w:$h');
+    } else if (fx.bg == 'blur') {
+      // Fondo desenfocado: copia ampliada y borrosa detrás del vídeo.
+      g.add('[$i:v]${v.join(',')},split[bg$i][fg$i]');
+      g.add(
+        '[bg$i]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,'
+        'boxblur=luma_radius=${(h / 40).round().clamp(4, 60)}:luma_power=2[bgb$i]',
+      );
+      g.add('[fg$i]scale=$w:$h:force_original_aspect_ratio=decrease:flags=bicubic[fgs$i]');
+      g.add('[bgb$i][fgs$i]overlay=(W-w)/2:(H-h)/2:format=auto[fxb$i]');
+      v.clear();
     } else {
       v.add('scale=$w:$h:force_original_aspect_ratio=decrease:flags=bicubic');
-      v.add('pad=$w:$h:(ow-iw)/2:(oh-ih)/2:black');
+      final bc = fx.bg == 'color'
+          ? '0x${(fx.bgColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}'
+          : 'black';
+      v.add('pad=$w:$h:(ow-iw)/2:(oh-ih)/2:$bc');
     }
     v.add('setsar=1');
+    if (fx.hasZoom) {
+      // Ken Burns: zoom y desplazamiento lineales de inicio a fin del clip.
+      String lerp(double a, double b) => a == b
+          ? _s(a)
+          : '(${_s(a)}+(${_s(b - a)})*min(t/${_s(durS)},1))';
+      final z = lerp(fx.zoom0, fx.zoom1);
+      final px = lerp(fx.px0, fx.px1);
+      final py = lerp(fx.py0, fx.py1);
+      v.add(
+        "scale=w='trunc($w*$z/2)*2':h='trunc($h*$z/2)*2':eval=frame:flags=bilinear",
+      );
+      v.add("crop=$w:$h:x='(iw-$w)/2*(1+$px)':y='(ih-$h)/2*(1+$py)'");
+    }
+    if (fx.border > 0) {
+      final bt = (h * fx.border).round().clamp(1, 200);
+      v.add(
+        'drawbox=x=0:y=0:w=iw:h=ih:t=$bt:color=0x'
+        '${(fx.borderColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+      );
+    }
+    if (fx.opacity < 1) {
+      v.add(
+        'colorchannelmixer=rr=${_s(fx.opacity)}:gg=${_s(fx.opacity)}:bb=${_s(fx.opacity)}',
+      );
+    }
     final color = colorFilters(c.adjust);
     if (color.isNotEmpty) v.add(color);
     if (c.fadeInMs > 0) {
@@ -197,13 +247,15 @@ FfmpegJob buildFfmpegJob({
     }
     v.add('format=yuv420p');
     v.add('setpts=PTS-STARTPTS');
-    g.add('[$i:v]${v.join(',')}[v$i]');
+    final inLabel = (!c.fill && fx.bg == 'blur') ? 'fxb$i' : '$i:v';
+    g.add('[$inLabel]${v.join(',')}[v$i]');
 
     // Audio del clip
     if (!isImg && c.hasAudio) {
       final a = <String>[
         'atrim=start=${_s(c.inMs / 1000)}:end=${_s(c.outMs / 1000)}',
         'asetpts=PTS-STARTPTS',
+        if (fx.reverse) 'areverse',
         for (final t in _atempoChain(c.speed)) 'atempo=${_s(t)}',
         if (project.isMuted('v'))
           'volume=0'

@@ -155,6 +155,48 @@ void main() {
     expect(s.bitrate(7680, 4320, VideoCodec.hevc), lessThanOrEqualTo(180000000));
   });
 
+  test('efectos de movimiento por clip (tanda 2)', () async {
+    if (!hasFfmpeg) return;
+    final dir = Directory.systemTemp.createTempSync('ipve_fx');
+    final a = '${dir.path}/a.mp4';
+    final g = Process.runSync('ffmpeg', [
+      '-y', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=2',
+      '-f', 'lavfi', '-i', 'sine=f=440:d=2',
+      '-c:v', 'libx264', '-c:a', 'aac', '-shortest', a,
+    ]);
+    expect(g.exitCode, 0, reason: '${g.stderr}');
+    MediaClip mk(ClipFx fx, {bool fill = false}) => MediaClip(
+      path: a, name: 'x', kind: ClipKind.video, sourceDurationMs: 2000,
+      width: 640, height: 360, hasAudio: true, inMs: 0, outMs: 2000,
+      fill: fill, fx: fx,
+    );
+    final clips = [
+      mk(ClipFx(reverse: true, angle: 20)),
+      mk(ClipFx(bg: 'blur', pixelate: 0.5, border: 0.01)),
+      mk(ClipFx(zoom0: 1, zoom1: 1.8, px0: -0.5, px1: 0.5, opacity: 0.6, bg: 'color')),
+      mk(ClipFx(zoom0: 1.5, zoom1: 1), fill: true),
+    ];
+    final project = Project(name: 'fx', clips: clips);
+    final out = '${dir.path}/out.mp4';
+    final job = buildFfmpegJob(
+      project: project,
+      settings: ExportSettings(shortSide: 360, fps: 30, quality: Quality.low),
+      encoder: const EncoderChoice('libx264', 'cpu', VideoCodec.h264),
+      outputPath: out,
+      fontFile: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+      workDir: dir.path,
+    );
+    File('${dir.path}/graph.txt').writeAsStringSync(job.filterScript);
+    final r = await Process.run('ffmpeg', job.args);
+    expect(r.exitCode, 0, reason: '${r.stderr}\n${job.filterScript}');
+    final probe = Process.runSync('ffprobe', [
+      '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out,
+    ]);
+    expect(double.parse((probe.stdout as String).trim()), closeTo(8.0, 0.3));
+    dir.deleteSync(recursive: true);
+  });
+
   test('interpolación de keyframes y curvas', () {
     final ks = [
       Keyframe(ms: 0, x: 0, curve: 'linear'),

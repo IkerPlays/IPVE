@@ -587,6 +587,7 @@ class EditorState extends ChangeNotifier {
     if (c == null) return;
     adjustClipboard = {
       'adjust': c.adjust.toJson(),
+      'fx': c.fx.toJson(),
       'rotation': c.rotation,
       'flipH': c.flipH,
       'flipV': c.flipV,
@@ -607,6 +608,7 @@ class EditorState extends ChangeNotifier {
     for (final c in targets) {
       c
         ..adjust = Adjustments.fromJson(Map<String, dynamic>.from(b['adjust']))
+        ..fx = ClipFx.fromJson(Map<String, dynamic>.from(b['fx'] ?? {}))
         ..rotation = b['rotation']
         ..flipH = b['flipH']
         ..flipV = b['flipV']
