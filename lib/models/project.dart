@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
 
+import 'audio_fx.dart';
 import 'keyframes.dart';
 
 const _uuid = Uuid();
@@ -287,6 +288,7 @@ class MediaClip {
   bool fill; // true = rellenar (recorta), false = ajustar (barras negras)
   Adjustments adjust;
   ClipFx fx;
+  AudioFx afx;
   String? thumbPath;
   List<String> strip; // miniaturas repartidas por el clip original
   String transition; // transición hacia el clip siguiente
@@ -313,6 +315,7 @@ class MediaClip {
     this.fill = false,
     Adjustments? adjust,
     ClipFx? fx,
+    AudioFx? afx,
     this.thumbPath,
     List<String>? strip,
     this.transition = 'none',
@@ -320,6 +323,7 @@ class MediaClip {
   }) : id = id ?? newId(),
        strip = strip ?? [],
        fx = fx ?? ClipFx(),
+       afx = afx ?? AudioFx(),
        adjust = adjust ?? Adjustments();
 
   /// Duración en la línea de tiempo (tras aplicar la velocidad).
@@ -346,6 +350,7 @@ class MediaClip {
     fill: fill,
     adjust: adjust.copy(),
     fx: fx.copy(),
+    afx: afx.copy(),
     thumbPath: thumbPath,
     strip: List.of(strip),
     transition: transition,
@@ -373,6 +378,7 @@ class MediaClip {
     'fill': fill,
     'adjust': adjust.toJson(),
     'fx': fx.toJson(),
+    'afx': afx.toJson(),
     'thumbPath': thumbPath,
     'strip': strip,
     'transition': transition,
@@ -407,6 +413,9 @@ class MediaClip {
     fx: j['fx'] == null
         ? null
         : ClipFx.fromJson(Map<String, dynamic>.from(j['fx'])),
+    afx: j['afx'] == null
+        ? null
+        : AudioFx.fromJson(Map<String, dynamic>.from(j['afx'])),
     thumbPath: j['thumbPath'],
     strip: (j['strip'] as List?)?.cast<String>(),
     transition: j['transition'] ?? 'none',
@@ -530,6 +539,9 @@ class AudioItem {
   double volume;
   int track;
   String? wavePath;
+  AudioFx fx;
+  bool duck; // baja la música cuando suena el audio del vídeo
+  List<Keyframe> volKeys; // volumen animado (opacity = volumen)
 
   AudioItem({
     String? id,
@@ -542,7 +554,12 @@ class AudioItem {
     this.volume = 1,
     this.track = 0,
     this.wavePath,
-  }) : id = id ?? newId();
+    AudioFx? fx,
+    this.duck = false,
+    List<Keyframe>? volKeys,
+  }) : fx = fx ?? AudioFx(),
+       volKeys = volKeys ?? [],
+       id = id ?? newId();
 
   int get durationMs => (outMs - inMs).clamp(1, 1 << 31);
   int get endMs => startMs + durationMs;
@@ -558,6 +575,9 @@ class AudioItem {
     volume: volume,
     track: track,
     wavePath: wavePath,
+    fx: fx.copy(),
+    duck: duck,
+    volKeys: volKeys.map((k) => k.copy()).toList(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -571,6 +591,9 @@ class AudioItem {
     'volume': volume,
     'track': track,
     'wavePath': wavePath,
+    'fx': fx.toJson(),
+    'duck': duck,
+    'volKeys': volKeys.map((k) => k.toJson()).toList(),
   };
 
   factory AudioItem.fromJson(Map<String, dynamic> j) => AudioItem(
@@ -584,6 +607,12 @@ class AudioItem {
     volume: (j['volume'] ?? 1).toDouble(),
     track: j['track'] ?? 0,
     wavePath: j['wavePath'],
+    fx: j['fx'] == null ? null : AudioFx.fromJson(Map<String, dynamic>.from(j['fx'])),
+    duck: j['duck'] ?? false,
+    volKeys: [
+      for (final k in (j['volKeys'] as List? ?? []))
+        Keyframe.fromJson(Map<String, dynamic>.from(k)),
+    ],
   );
 }
 

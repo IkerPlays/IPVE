@@ -457,6 +457,10 @@ class _Toolbar extends StatelessWidget {
             () => ed.setMultiMode(!ed.multiMode),
           ),
           _Tool(Icons.speed, 'Velocidad', () => showSpeedSheet(ctx, ed)),
+          if (c.kind == ClipKind.video && c.hasAudio) ...[
+            _Tool(Icons.graphic_eq, 'Audio pro', () => showAudioProSheet(ctx, ed)),
+            _Tool(Icons.call_split, 'Separar audio', ed.detachAudio),
+          ],
           if (c.kind == ClipKind.video)
             _Tool(
               Icons.volume_up_outlined,
@@ -530,6 +534,7 @@ class _Toolbar extends StatelessWidget {
         ]);
       }
       if (sel == SelectionType.audio) {
+        tools.add(_Tool(Icons.graphic_eq, 'Audio pro', () => showAudioProSheet(ctx, ed)));
         tools.add(
           _Tool(
             Icons.volume_up_outlined,

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ipve/models/audio_fx.dart';
 import 'package:ipve/models/keyframes.dart';
 import 'package:ipve/models/project.dart';
 import 'package:ipve/services/export/export_models.dart';
@@ -121,7 +122,14 @@ void main() {
         startMs: 1000,
         inMs: 0,
         outMs: 5000,
-        volume: 0.5));
+        volume: 0.5,
+        duck: true,
+        fx: AudioFx(bass: 4, treble: 2, denoise: 0.5, compress: true, pitch: 2, reverb: 0.4, pan: -0.3, normalize: true, speed: 1.2),
+        volKeys: [Keyframe(ms: 0, opacity: 0.2), Keyframe(ms: 2000, opacity: 1)]));
+    project.audios.add(AudioItem(
+        path: m, name: 'v', sourceDurationMs: 6000, startMs: 0, inMs: 0, outMs: 3000,
+        track: 1, fx: AudioFx(voice: 'robot', mono: true)));
+    c1.afx = AudioFx(voice: 'telephone', mid: 3);
 
     final out = '${dir.path}/out.mp4';
     final settings = ExportSettings(shortSide: 720, fps: 30, quality: Quality.low);

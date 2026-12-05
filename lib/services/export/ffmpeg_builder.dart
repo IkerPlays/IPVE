@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../models/audio_fx.dart';
 import '../../models/keyframes.dart';
 import '../fonts.dart';
 import '../../models/project.dart';
@@ -412,6 +413,7 @@ FfmpegJob buildFfmpegJob({
         'asetpts=PTS-STARTPTS',
         if (fx.reverse) 'areverse',
         for (final t in _atempoChain(c.speed)) 'atempo=${_s(t)}',
+        ...audioFxFilters(c.afx),
         if (project.isMuted('v'))
           'volume=0'
         else if (c.volume != 1)
@@ -620,20 +622,45 @@ FfmpegJob buildFfmpegJob({
   // Audio extra (música + audio de capas)
   var aLabel = 'acat';
   final mixIn = <String>[...overlayAudio];
+  final duckIdx = [
+    for (var k = 0; k < audios.length; k++)
+      if (audios[k].duck) k,
+  ];
   for (var k = 0; k < audios.length; k++) {
     final a = audios[k];
     final idx = audioBase + k;
+    final vk = volumeKeysFilter(a.volKeys);
     g.add(
       '[$idx:a]atrim=start=${_s(a.inMs / 1000)}:end=${_s(a.outMs / 1000)},'
-      'asetpts=PTS-STARTPTS,volume=${_s(a.volume)},aresample=48000,'
+      'asetpts=PTS-STARTPTS,'
+      '${a.fx.speed != 1 ? _atempoChain(a.fx.speed).map((t) => 'atempo=${_s(t)},').join() : ''}'
+      '${audioFxFilters(a.fx).map((e) => '$e,').join()}'
+      '${vk != null ? '$vk,' : ''}'
+      'volume=${_s(a.volume)},aresample=48000,'
       'aformat=sample_fmts=fltp:channel_layouts=stereo,'
       'adelay=${a.startMs}|${a.startMs}[m$k]',
     );
     mixIn.add('m$k');
   }
+  var acatLabel = 'acat';
+  if (duckIdx.isNotEmpty) {
+    // Ducking: el audio del vídeo baja la música mediante sidechain.
+    g.add(
+      '[acat]asplit=${duckIdx.length + 1}[acatmix]'
+      '${[for (var d = 0; d < duckIdx.length; d++) '[sc$d]'].join()}',
+    );
+    acatLabel = 'acatmix';
+    for (var d = 0; d < duckIdx.length; d++) {
+      final k = duckIdx[d];
+      g.add(
+        '[m$k][sc$d]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=400[md$k]',
+      );
+      mixIn[mixIn.indexOf('m$k')] = 'md$k';
+    }
+  }
   if (mixIn.isNotEmpty) {
     g.add(
-      '[acat]${mixIn.map((e) => '[$e]').join()}amix=inputs=${mixIn.length + 1}'
+      '[$acatLabel]${mixIn.map((e) => '[$e]').join()}amix=inputs=${mixIn.length + 1}'
       ':normalize=0:duration=longest:dropout_transition=0[aout]',
     );
     aLabel = 'aout';

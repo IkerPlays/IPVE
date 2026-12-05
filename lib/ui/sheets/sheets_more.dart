@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'dart:io';
 
+import '../../models/audio_fx.dart';
 import '../../models/keyframes.dart';
 import '../../services/fonts.dart';
 import '../../models/project.dart';
@@ -1368,5 +1369,160 @@ Future<void> showTextMenuSheet(
         ]),
       );
     },
+  );
+}
+
+
+// ---- Audio profesional (tanda 5) ------------------------------------------------------
+
+Future<void> showAudioProSheet(BuildContext context, EditorState ed) {
+  return _sheet(
+    context,
+    (_) => StatefulBuilder(
+      builder: (ctx, setS) {
+        final a = ed.selectedAudio;
+        final c = ed.selectedClip;
+        final fx = a?.fx ?? c?.afx;
+        if (fx == null) return const SizedBox();
+        void set(void Function() f) {
+          f();
+          ed.touch();
+          setS(() {});
+        }
+
+        void end() => ed.commit(label: 'Audio');
+        String db(double v) => '${v.toStringAsFixed(1)} dB';
+        Widget head(String x) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Text(x, style: const TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
+        );
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+          child: ListView(shrinkWrap: true, children: [
+            const Center(child: Text('Audio profesional', style: TextStyle(fontWeight: FontWeight.w700))),
+            head('Ecualizador'),
+            _slider('Graves', db(fx.bass), fx.bass, -12, 12, (v) => set(() => fx.bass = v), end),
+            _slider('Medios', db(fx.mid), fx.mid, -12, 12, (v) => set(() => fx.mid = v), end),
+            _slider('Agudos', db(fx.treble), fx.treble, -12, 12, (v) => set(() => fx.treble = v), end),
+            head('Limpieza'),
+            _slider('Reducción de ruido', '${(fx.denoise * 100).round()}%', fx.denoise, 0, 1,
+                (v) => set(() => fx.denoise = v), end),
+            SwitchListTile(
+              dense: true,
+              title: const Text('Compresor y limitador'),
+              value: fx.compress,
+              onChanged: (v) {
+                set(() => fx.compress = v);
+                end();
+              },
+            ),
+            SwitchListTile(
+              dense: true,
+              title: const Text('Normalizar volumen (-16 LUFS)'),
+              value: fx.normalize,
+              onChanged: (v) {
+                set(() => fx.normalize = v);
+                end();
+              },
+            ),
+            head('Voz y espacio'),
+            _slider('Tono (semitonos)', fx.pitch.toStringAsFixed(1), fx.pitch, -12, 12,
+                (v) => set(() => fx.pitch = v), end),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Wrap(spacing: 8, children: [
+                for (final e in const {
+                  'none': 'Normal',
+                  'deep': 'Grave',
+                  'high': 'Agudo',
+                  'robot': 'Robot',
+                  'telephone': 'Teléfono',
+                  'radio': 'Radio',
+                  'echo': 'Eco',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: fx.voice == e.key,
+                    onSelected: (_) {
+                      set(() => fx.voice = e.key);
+                      end();
+                    },
+                  ),
+              ]),
+            ),
+            _slider('Reverberación', '${(fx.reverb * 100).round()}%', fx.reverb, 0, 1,
+                (v) => set(() => fx.reverb = v), end),
+            _slider('Panorama (izq. ↔ der.)', fx.pan.toStringAsFixed(2), fx.pan, -1, 1,
+                (v) => set(() => fx.pan = v), end),
+            SwitchListTile(
+              dense: true,
+              title: const Text('Mezclar a mono'),
+              value: fx.mono,
+              onChanged: (v) {
+                set(() => fx.mono = v);
+                end();
+              },
+            ),
+            if (a != null) ...[
+              head('Música'),
+              _slider('Velocidad del audio', '${fx.speed.toStringAsFixed(2)}×', fx.speed, 0.5, 2,
+                  (v) => set(() => fx.speed = v), end),
+              SwitchListTile(
+                dense: true,
+                title: const Text('Ducking automático'),
+                subtitle: const Text('Baja esta pista cuando hay voz en el vídeo',
+                    style: TextStyle(fontSize: 11)),
+                value: a.duck,
+                onChanged: (v) {
+                  set(() => a.duck = v);
+                  end();
+                },
+              ),
+              ListTile(
+                dense: true,
+                title: Text('Volumen animado (${a.volKeys.length} puntos)'),
+                subtitle: const Text('Pulsa para añadir un punto con el volumen actual en el cursor',
+                    style: TextStyle(fontSize: 11)),
+                trailing: a.volKeys.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () {
+                          set(() => a.volKeys.clear());
+                          end();
+                        },
+                      ),
+                onTap: () {
+                  final rel = (ed.playheadMs - a.startMs).clamp(0, a.durationMs);
+                  a.volKeys.removeWhere((k) => (k.ms - rel).abs() < 40);
+                  a.volKeys.add(Keyframe(ms: rel, opacity: a.volume));
+                  a.volKeys.sort((x, y) => x.ms.compareTo(y.ms));
+                  set(() {});
+                  end();
+                },
+              ),
+            ],
+            TextButton(
+              onPressed: () {
+                if (a != null) {
+                  a.fx = AudioFx();
+                } else {
+                  c!.afx = AudioFx();
+                }
+                ed.touch();
+                end();
+                setS(() {});
+              },
+              child: const Text('Restablecer'),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Text('Los efectos se aplican al exportar en Windows (no se oyen en la vista previa). En Android aún no.',
+                  style: TextStyle(color: Colors.white54, fontSize: 11)),
+            ),
+          ]),
+        );
+      },
+    ),
   );
 }

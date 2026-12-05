@@ -370,6 +370,29 @@ class EditorState extends ChangeNotifier {
     }
   }
 
+  /// Separa el audio del clip seleccionado en una pista de audio y silencia el clip.
+  void detachAudio() {
+    final c = selectedClip;
+    if (c == null || c.kind != ClipKind.video || !c.hasAudio) return;
+    final i = project.clips.indexWhere((e) => e.id == c.id);
+    final start = project.clipStart(i);
+    final a = AudioItem(
+      path: c.path,
+      name: '${c.name} (audio)',
+      sourceDurationMs: c.sourceDurationMs,
+      startMs: start,
+      inMs: c.inMs,
+      outMs: c.outMs,
+      volume: c.volume,
+      track: _freeAudioTrack(start, start + c.durationMs),
+      fx: c.afx.copy()..speed = c.speed,
+    );
+    c.volume = 0;
+    project.audios.add(a);
+    commit(label: 'Separar audio');
+    unawaited(_buildWave(a));
+  }
+
   Future<void> _buildWave(AudioItem a) async {
     final thumbs = await ProjectStore.thumbsDir();
     final w = await MediaTools.waveform(
