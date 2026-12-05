@@ -1,0 +1,285 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../models/project.dart';
+import '../services/project_store.dart';
+import '../services/update/update_service.dart';
+import 'editor_page.dart';
+import 'theme.dart';
+import 'updates_page.dart';
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  List<Project>? _projects;
+  AppVersion? _version;
+  ReleaseInfo? _update;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _checkUpdates();
+  }
+
+  Future<void> _load() async {
+    final list = await ProjectStore.list();
+    if (mounted) setState(() => _projects = list);
+  }
+
+  Future<void> _checkUpdates() async {
+    final v = await UpdateService.currentVersion();
+    if (mounted) setState(() => _version = v);
+    if (!await UpdateService.autoCheck()) return;
+    try {
+      final all = await UpdateService.fetchReleases();
+      final ch = await UpdateService.savedChannel();
+      final n = UpdateService.newest(all, ch, v);
+      if (mounted) setState(() => _update = n);
+    } catch (_) {
+      // Sin conexión: se ignora.
+    }
+  }
+
+  Future<void> _newProject() async {
+    final nameCtl = TextEditingController(
+        text: 'Proyecto ${(_projects?.length ?? 0) + 1}');
+    var aspect = aspectPresets.first;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Nuevo proyecto'),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameCtl,
+                  decoration: const InputDecoration(labelText: 'Nombre'),
+                ),
+                const SizedBox(height: 18),
+                const Text('Formato'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final a in aspectPresets)
+                      ChoiceChip(
+                        label: Text(a.label),
+                        selected: a == aspect,
+                        onSelected: (_) => setS(() => aspect = a),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Crear')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final p = Project(
+      name: nameCtl.text.trim().isEmpty ? 'Proyecto' : nameCtl.text.trim(),
+      aspectW: aspect.w,
+      aspectH: aspect.h,
+    );
+    await ProjectStore.save(p);
+    await _open(p);
+  }
+
+  Future<void> _open(Project p) async {
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => EditorPage(project: p)));
+    _load();
+  }
+
+  Future<void> _delete(Project p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar proyecto'),
+        content: Text('¿Eliminar "${p.name}"? Los vídeos originales no se borran.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Eliminar')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ProjectStore.delete(p);
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final projects = _projects;
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(children: [
+          ShaderMask(
+            shaderCallback: (r) => const LinearGradient(colors: [kAccent, kAccent2])
+                .createShader(r),
+            child: const Text('IPVE',
+                style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 26,
+                    letterSpacing: 2,
+                    color: Colors.white)),
+          ),
+          const SizedBox(width: 10),
+          if (_version != null)
+            Text('v${_version!.label}',
+                style: const TextStyle(fontSize: 12, color: Colors.white54)),
+        ]),
+        actions: [
+          IconButton(
+            tooltip: 'Actualizaciones',
+            icon: Badge(
+                isLabelVisible: _update != null,
+                child: const Icon(Icons.system_update_alt)),
+            onPressed: () async {
+              await Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const UpdatesPage()));
+              _checkUpdates();
+            },
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _newProject,
+        icon: const Icon(Icons.add),
+        label: const Text('Nuevo proyecto'),
+      ),
+      body: Column(
+        children: [
+          if (_update != null)
+            MaterialBanner(
+              backgroundColor: kPanelHi,
+              leading: const Icon(Icons.rocket_launch, color: kAccent),
+              content: Text('Nueva versión disponible: ${_update!.label}'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const UpdatesPage())),
+                  child: const Text('Ver'),
+                ),
+              ],
+            ),
+          Expanded(
+            child: projects == null
+                ? const Center(child: CircularProgressIndicator())
+                : projects.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'Crea tu primer proyecto para empezar a editar',
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 260,
+                          mainAxisSpacing: 14,
+                          crossAxisSpacing: 14,
+                          childAspectRatio: 1.15,
+                        ),
+                        itemCount: projects.length,
+                        itemBuilder: (_, i) => _ProjectCard(
+                          project: projects[i],
+                          onTap: () => _open(projects[i]),
+                          onDelete: () => _delete(projects[i]),
+                        ),
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProjectCard extends StatelessWidget {
+  final Project project;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+  const _ProjectCard(
+      {required this.project, required this.onTap, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final thumb = project.clips.isEmpty ? null : project.clips.first.thumbPath;
+    return Material(
+      color: kPanel,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: thumb != null && File(thumb).existsSync()
+                  ? Image.file(File(thumb), fit: BoxFit.cover)
+                  : Container(
+                      color: kPanelHi,
+                      child: const Icon(Icons.movie_creation_outlined,
+                          size: 40, color: Colors.white24),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(project.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(
+                            '${formatMs(project.totalMs)} · ${project.aspectW}:${project.aspectH}',
+                            style: const TextStyle(
+                                fontSize: 12, color: Colors.white54)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    onPressed: onDelete,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
