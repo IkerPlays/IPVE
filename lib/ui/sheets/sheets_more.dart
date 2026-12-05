@@ -771,6 +771,141 @@ Future<void> showMotionSheet(BuildContext context, EditorState ed) {
                   fx.border, 0, 0.05, (v) => set(() => fx.border = v), end),
               if (fx.border > 0)
                 swatches(fx.borderColor, (col) => fx.borderColor = col),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text('Recorte por proporción',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(spacing: 8, children: [
+                  for (final a in const ['', '1:1', '9:16', '16:9', '4:5', '4:3', '21:9'])
+                    ChoiceChip(
+                      label: Text(a.isEmpty ? 'Original' : a),
+                      selected: fx.cropAspect == a,
+                      onSelected: (_) {
+                        set(() => fx.cropAspect = a);
+                        end();
+                      },
+                    ),
+                ]),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text('Máscara',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(spacing: 8, children: [
+                  for (final m in const {
+                    'none': 'Ninguna',
+                    'circle': 'Círculo',
+                    'rect': 'Rectángulo',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(m.value),
+                      selected: fx.maskShape == m.key,
+                      onSelected: (_) {
+                        set(() => fx.maskShape = m.key);
+                        end();
+                      },
+                    ),
+                ]),
+              ),
+              if (fx.maskShape != 'none') ...[
+                _slider('Tamaño de máscara', pct(fx.maskSize), fx.maskSize, 0.1, 1.2,
+                    (v) => set(() => fx.maskSize = v), end),
+                _slider('Borde difuminado', pct(fx.maskFeather), fx.maskFeather, 0, 1,
+                    (v) => set(() => fx.maskFeather = v), end),
+                if (fx.maskShape == 'rect')
+                  _slider('Esquinas redondeadas', pct(fx.maskRound), fx.maskRound, 0, 1,
+                      (v) => set(() => fx.maskRound = v), end),
+              ],
+              SwitchListTile(
+                dense: true,
+                title: const Text('Croma (quitar color de fondo)'),
+                value: fx.chroma,
+                onChanged: (v) {
+                  set(() => fx.chroma = v);
+                  end();
+                },
+              ),
+              if (fx.chroma) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Wrap(spacing: 8, children: [
+                    for (final col in const [0x00FF00, 0x0000FF, 0xFFFFFF, 0x000000])
+                      GestureDetector(
+                        onTap: () {
+                          set(() => fx.chromaColor = col);
+                          end();
+                        },
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: Color(0xFF000000 | col),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: fx.chromaColor == col ? kAccent : Colors.white24,
+                              width: fx.chromaColor == col ? 3 : 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+                _slider('Tolerancia', pct(fx.chromaSim), fx.chromaSim, 0.01, 0.8,
+                    (v) => set(() => fx.chromaSim = v), end),
+                _slider('Suavizado', pct(fx.chromaBlend), fx.chromaBlend, 0, 0.5,
+                    (v) => set(() => fx.chromaBlend = v), end),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                      'El color quitado deja ver el fondo elegido arriba (negro o color).',
+                      style: TextStyle(color: Colors.white54, fontSize: 11)),
+                ),
+              ],
+              if (c.kind == ClipKind.video)
+                SwitchListTile(
+                  dense: true,
+                  title: const Text('Rampa de velocidad'),
+                  subtitle: const Text('Cambia la velocidad gradualmente de inicio a fin',
+                      style: TextStyle(fontSize: 11)),
+                  value: fx.ramp,
+                  onChanged: (v) {
+                    set(() {
+                      fx.ramp = v;
+                      c.speed = v ? (fx.rampFrom + fx.rampTo) / 2 : 1;
+                    });
+                    end();
+                  },
+                ),
+              if (fx.ramp) ...[
+                _slider('Velocidad inicial', '${fx.rampFrom.toStringAsFixed(2)}×',
+                    fx.rampFrom, 0.1, 8, (v) => set(() {
+                          fx.rampFrom = v;
+                          c.speed = (fx.rampFrom + fx.rampTo) / 2;
+                        }), end),
+                _slider('Velocidad final', '${fx.rampTo.toStringAsFixed(2)}×',
+                    fx.rampTo, 0.1, 8, (v) => set(() {
+                          fx.rampTo = v;
+                          c.speed = (fx.rampFrom + fx.rampTo) / 2;
+                        }), end),
+              ],
+              if (c.kind == ClipKind.video && c.speed < 1)
+                SwitchListTile(
+                  dense: true,
+                  title: const Text('Cámara lenta suave (interpolar fotogramas)'),
+                  subtitle: const Text('Más lento al exportar',
+                      style: TextStyle(fontSize: 11)),
+                  value: fx.smooth,
+                  onChanged: (v) {
+                    set(() => fx.smooth = v);
+                    end();
+                  },
+                ),
               _slider('Mosaico (pixelar)', pct(fx.pixelate), fx.pixelate, 0, 1,
                   (v) => set(() => fx.pixelate = v), end),
               TextButton(

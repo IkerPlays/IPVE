@@ -86,8 +86,30 @@ class ClipFx {
   double border; // grosor relativo al alto (0..0.05)
   int borderColor;
   double pixelate; // 0..1
+  String cropAspect; // '' = sin recorte, o '1:1', '9:16'...
+  String maskShape; // 'none' | 'circle' | 'rect'
+  double maskSize, maskFeather, maskRound;
+  bool ramp; // rampa de velocidad lineal (c.speed = media)
+  double rampFrom, rampTo;
+  bool smooth; // cámara lenta con interpolación de fotogramas
+  bool chroma;
+  int chromaColor;
+  double chromaSim, chromaBlend;
 
   ClipFx({
+    this.cropAspect = '',
+    this.maskShape = 'none',
+    this.maskSize = 0.9,
+    this.maskFeather = 0,
+    this.maskRound = 0.25,
+    this.smooth = false,
+    this.ramp = false,
+    this.rampFrom = 1,
+    this.rampTo = 2,
+    this.chroma = false,
+    this.chromaColor = 0x00FF00,
+    this.chromaSim = 0.3,
+    this.chromaBlend = 0.1,
     this.reverse = false,
     this.angle = 0,
     this.zoom0 = 1,
@@ -114,7 +136,12 @@ class ClipFx {
       opacity == 1 &&
       bg == 'black' &&
       border == 0 &&
-      pixelate == 0;
+      pixelate == 0 &&
+      cropAspect.isEmpty &&
+      maskShape == 'none' &&
+      !smooth &&
+      !ramp &&
+      !chroma;
 
   ClipFx copy() => ClipFx.fromJson(toJson());
 
@@ -133,6 +160,19 @@ class ClipFx {
     'border': border,
     'borderColor': borderColor,
     'pixelate': pixelate,
+    'cropAspect': cropAspect,
+    'maskShape': maskShape,
+    'maskSize': maskSize,
+    'maskFeather': maskFeather,
+    'maskRound': maskRound,
+    'smooth': smooth,
+    'ramp': ramp,
+    'rampFrom': rampFrom,
+    'rampTo': rampTo,
+    'chroma': chroma,
+    'chromaColor': chromaColor,
+    'chromaSim': chromaSim,
+    'chromaBlend': chromaBlend,
   };
 
   factory ClipFx.fromJson(Map<String, dynamic> j) {
@@ -152,6 +192,19 @@ class ClipFx {
       border: d('border', 0),
       borderColor: j['borderColor'] ?? 0xFFFFFF,
       pixelate: d('pixelate', 0),
+      cropAspect: j['cropAspect'] ?? '',
+      maskShape: j['maskShape'] ?? 'none',
+      maskSize: d('maskSize', 0.9),
+      maskFeather: d('maskFeather', 0),
+      maskRound: d('maskRound', 0.25),
+      smooth: j['smooth'] ?? false,
+      ramp: j['ramp'] ?? false,
+      rampFrom: d('rampFrom', 1),
+      rampTo: d('rampTo', 2),
+      chroma: j['chroma'] ?? false,
+      chromaColor: j['chromaColor'] ?? 0x00FF00,
+      chromaSim: d('chromaSim', 0.3),
+      chromaBlend: d('chromaBlend', 0.1),
     );
   }
 }

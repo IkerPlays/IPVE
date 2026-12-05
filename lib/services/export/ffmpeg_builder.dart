@@ -160,13 +160,27 @@ FfmpegJob buildFfmpegJob({
     final v = <String>[];
 
     final fx = c.fx;
+    var inLabel = '$i:v';
     if (isImg) {
       v.add('setpts=PTS-STARTPTS');
     } else {
       v.add('trim=start=${_s(c.inMs / 1000)}:end=${_s(c.outMs / 1000)}');
       v.add('setpts=PTS-STARTPTS');
       if (fx.reverse) v.add('reverse');
-      v.add('setpts=PTS/${_s(c.speed)}');
+      if (fx.ramp && fx.rampFrom > 0 && fx.rampTo > 0 && fx.rampFrom != fx.rampTo) {
+        // Velocidad variable: src(t) = s0·t + a·t²/2  →  t = (√(s0²+2·a·src) − s0)/a
+        final l = (c.outMs - c.inMs) / 1000;
+        final d = 2 * l / (fx.rampFrom + fx.rampTo);
+        final a = (fx.rampTo - fx.rampFrom) / d;
+        v.add(
+          "setpts='(sqrt(${_s(fx.rampFrom * fx.rampFrom)}+2*${_s(a)}*PTS*TB)-${_s(fx.rampFrom)})/${_s(a)}/TB'",
+        );
+      } else {
+        v.add('setpts=PTS/${_s(c.speed)}');
+      }
+      if (fx.smooth && c.speed < 1) {
+        v.add('minterpolate=fps=$fps:mi_mode=mci:mc_mode=aobmc:vsbmc=1');
+      }
     }
     v.add('fps=$fps');
     switch (c.rotation % 360) {
@@ -188,12 +202,18 @@ FfmpegJob buildFfmpegJob({
       v.add('scale=w=max(2\\,trunc(iw/$b)):h=max(2\\,trunc(ih/$b)):flags=bilinear');
       v.add('scale=iw*$b:ih*$b:flags=neighbor');
     }
+    if (fx.cropAspect.contains(':')) {
+      final ar = fx.cropAspect.split(':');
+      final ca = (double.tryParse(ar[0]) ?? 1) / (double.tryParse(ar[1]) ?? 1);
+      v.add("crop=w='min(iw,ih*${_s(ca)})':h='min(ih,iw/${_s(ca)})'");
+    }
     if (c.fill) {
       v.add('scale=$w:$h:force_original_aspect_ratio=increase:flags=bicubic');
       v.add('crop=$w:$h');
     } else if (fx.bg == 'blur') {
       // Fondo desenfocado: copia ampliada y borrosa detrás del vídeo.
       g.add('[$i:v]${v.join(',')},split[bg$i][fg$i]');
+      inLabel = 'fxb$i';
       g.add(
         '[bg$i]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,'
         'boxblur=luma_radius=${(h / 40).round().clamp(4, 60)}:luma_power=2[bgb$i]',
@@ -222,6 +242,40 @@ FfmpegJob buildFfmpegJob({
       );
       v.add("crop=$w:$h:x='(iw-$w)/2*(1+$px)':y='(ih-$h)/2*(1+$py)'");
     }
+    if (fx.chroma || fx.maskShape != 'none') {
+      v.add('format=rgba');
+      if (fx.chroma) {
+        v.add(
+          'colorkey=0x${(fx.chromaColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}'
+          ':${_s(fx.chromaSim)}:${_s(fx.chromaBlend)}',
+        );
+      }
+      if (fx.maskShape != 'none') {
+        final sz = _s(fx.maskSize);
+        final ft = _s(fx.maskFeather * 0.5 + 0.004);
+        String alpha;
+        if (fx.maskShape == 'circle') {
+          alpha =
+              "alpha(X,Y)*clip(($sz-hypot((X-W/2)/(W/2),(Y-H/2)/(H/2)))/$ft,0,1)";
+        } else {
+          final rr = '(min(W,H)/2*${_s(fx.maskRound)})';
+          final dx = '(abs(X-W/2)-(W/2*$sz-$rr))';
+          final dy = '(abs(Y-H/2)-(H/2*$sz-$rr))';
+          final fp = '(1+${_s(fx.maskFeather)}*min(W,H)*0.25)';
+          alpha =
+              "alpha(X,Y)*clip(0.5-(hypot(max($dx,0),max($dy,0))+min(max($dx,$dy),0)-$rr)/$fp,0,1)";
+        }
+        v.add("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='$alpha'");
+      }
+      g.add('[$inLabel]${v.join(',')}[m$i]');
+      final bc = fx.bg == 'color'
+          ? '0x${(fx.bgColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}'
+          : 'black';
+      g.add('color=c=$bc:s=${w}x$h:r=$fps:d=${_s(durS)}[mbg$i]');
+      g.add('[mbg$i][m$i]overlay=shortest=1:format=auto[mf$i]');
+      inLabel = 'mf$i';
+      v.clear();
+    }
     if (fx.border > 0) {
       final bt = (h * fx.border).round().clamp(1, 200);
       v.add(
@@ -247,7 +301,6 @@ FfmpegJob buildFfmpegJob({
     }
     v.add('format=yuv420p');
     v.add('setpts=PTS-STARTPTS');
-    final inLabel = (!c.fill && fx.bg == 'blur') ? 'fxb$i' : '$i:v';
     g.add('[$inLabel]${v.join(',')}[v$i]');
 
     // Audio del clip

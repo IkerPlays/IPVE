@@ -176,7 +176,17 @@ void main() {
       mk(ClipFx(bg: 'blur', pixelate: 0.5, border: 0.01)),
       mk(ClipFx(zoom0: 1, zoom1: 1.8, px0: -0.5, px1: 0.5, opacity: 0.6, bg: 'color')),
       mk(ClipFx(zoom0: 1.5, zoom1: 1), fill: true),
+      mk(ClipFx(cropAspect: '1:1', maskShape: 'circle', maskFeather: 0.3, bg: 'color')),
+      mk(ClipFx(maskShape: 'rect', maskRound: 0.5, chroma: true, border: 0.01), fill: true),
     ];
+    clips[3].fx
+      ..ramp = true
+      ..rampFrom = 0.5
+      ..rampTo = 2;
+    clips[3].speed = 1.25;
+    clips[4].speed = 0.5;
+    clips[4].fx.smooth = true;
+    clips[4].outMs = 1000;
     final project = Project(name: 'fx', clips: clips);
     final out = '${dir.path}/out.mp4';
     final job = buildFfmpegJob(
@@ -193,7 +203,7 @@ void main() {
     final probe = Process.runSync('ffprobe', [
       '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out,
     ]);
-    expect(double.parse((probe.stdout as String).trim()), closeTo(8.0, 0.3));
+    expect(double.parse((probe.stdout as String).trim()), closeTo(11.6, 0.4));
     dir.deleteSync(recursive: true);
   });
 
