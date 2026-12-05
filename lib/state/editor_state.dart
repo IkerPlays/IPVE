@@ -429,6 +429,71 @@ class EditorState extends ChangeNotifier {
     commit(label: 'Añadir texto');
   }
 
+  /// Añade un texto ya configurado en el cabezal.
+  TextItem addTextItem(TextItem t, {int? durationMs}) {
+    t.startMs = playheadMs;
+    t.endMs = playheadMs + (durationMs ?? 3000);
+    project.texts.add(t);
+    selection = Selection(SelectionType.text, t.id);
+    commit(label: 'Añadir texto');
+    return t;
+  }
+
+  /// Importa subtítulos .srt / .vtt como textos. Devuelve cuántos añadió.
+  int importSubtitles(String content) {
+    final blocks = content.replaceAll('\r', '').split(RegExp(r'\n\s*\n'));
+    final re = RegExp(
+      r'(\d+):(\d\d):(\d\d)[,.](\d{1,3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{1,3})',
+    );
+    int ms(Match m, int o) =>
+        int.parse(m[o]!) * 3600000 +
+        int.parse(m[o + 1]!) * 60000 +
+        int.parse(m[o + 2]!) * 1000 +
+        int.parse(m[o + 3]!.padRight(3, '0'));
+    var n = 0;
+    for (final b in blocks) {
+      final lines = b.split('\n');
+      final i = lines.indexWhere(re.hasMatch);
+      if (i < 0) continue;
+      final m = re.firstMatch(lines[i])!;
+      final text = lines.sublist(i + 1).join('\n').replaceAll(RegExp(r'<[^>]+>'), '').trim();
+      if (text.isEmpty) continue;
+      project.texts.add(TextItem(
+        text: text,
+        startMs: ms(m, 1),
+        endMs: ms(m, 5),
+        y: 0.86,
+        size: 0.055,
+        outline: 0.05,
+        shadow: false,
+      ));
+      n++;
+    }
+    if (n > 0) commit(label: 'Importar subtítulos');
+    return n;
+  }
+
+  /// Subtítulos .srt con todos los textos normales.
+  String exportSrt() {
+    String t(int ms) {
+      final h = ms ~/ 3600000, m = (ms ~/ 60000) % 60, s = (ms ~/ 1000) % 60;
+      String two(int v) => v.toString().padLeft(2, '0');
+      return '${two(h)}:${two(m)}:${two(s)},${(ms % 1000).toString().padLeft(3, '0')}';
+    }
+
+    final items = project.texts.where((x) => x.kind == 'text').toList()
+      ..sort((a, b) => a.startMs.compareTo(b.startMs));
+    final sb = StringBuffer();
+    for (var i = 0; i < items.length; i++) {
+      sb
+        ..writeln(i + 1)
+        ..writeln('${t(items[i].startMs)} --> ${t(items[i].endMs)}')
+        ..writeln(items[i].text)
+        ..writeln();
+    }
+    return sb.toString();
+  }
+
   // ---- Edición de clips --------------------------------------------------------
 
   void splitAtPlayhead() {

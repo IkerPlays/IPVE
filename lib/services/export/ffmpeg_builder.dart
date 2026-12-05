@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import '../../models/keyframes.dart';
+import '../fonts.dart';
 import '../../models/project.dart';
 import 'export_models.dart';
 
@@ -509,22 +512,107 @@ FfmpegJob buildFfmpegJob({
   final textFiles = <String, String>{};
   for (var i = 0; i < project.texts.length; i++) {
     final t = project.texts[i];
-    if (t.text.trim().isEmpty || project.isHidden('text')) continue;
-    final tf = '$workDir/text_$i.txt';
-    textFiles[tf] = t.text;
+    if (project.isHidden('text')) continue;
+    if (t.kind != 'bar' && t.text.trim().isEmpty && t.kind == 'text') continue;
+    final st = t.startMs / 1000, et = t.endMs / 1000;
+    final dur = math.max(et - st, 0.05);
+    final ad = math.max(t.animMs / 1000, 0.05);
     final fontSize = (h * t.size).round().clamp(8, 2000);
     final next = 'vt$i';
+    final enable = "between(t,${_s(st)},${_s(et)})";
+
+    if (t.kind == 'bar') {
+      final bw = _s(t.barW), bh = _s(t.barH);
+      final bx = '(iw*${_s(t.x - t.barW / 2)})', by = '(ih*${_s(t.y - t.barH / 2)})';
+      g.add(
+        '[$vLabel]drawbox=x=$bx:y=$by:w=iw*$bw:h=ih*$bh:color=white@0.25:t=fill:enable=\'$enable\','
+        "drawbox=x=$bx:y=$by:w='iw*$bw*clip((t-${_s(st)})/${_s(dur)}\\,0\\,1)':h=ih*$bh"
+        ":color=0x${(t.color & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}:t=fill:enable='$enable'"
+        '[$next]',
+      );
+      vLabel = next;
+      continue;
+    }
+
+    final tf = '$workDir/text_$i.txt';
+    if (t.kind == 'counter') {
+      textFiles[tf] =
+          '%{eif:floor((t-${_s(st)})/60):d:2}:%{eif:mod(floor(t-${_s(st)}),60):d:2}';
+    } else {
+      textFiles[tf] = t.text;
+    }
+    final font = resolveFontFile(t.font) ?? fontFile;
+    final canvas = t.rotation != 0 || t.animIn == 'type';
+    final tx = canvas ? 0.5 : t.x, ty = canvas ? 0.5 : t.y;
+
+    // Alfa y desplazamiento de las animaciones de entrada/salida.
+    String? alpha;
+    final parts = <String>[];
+    if (t.animIn == 'fade') parts.add('clip((t-${_s(st)})/${_s(ad)}\\,0\\,1)');
+    if (t.animOut == 'fade') parts.add('clip((${_s(et)}-t)/${_s(ad)}\\,0\\,1)');
+    if (parts.isNotEmpty) alpha = parts.join('*');
+    var yExpr = '(h*${_s(ty)}-text_h/2)';
+    if (t.animIn == 'slide') {
+      yExpr += '+(1-clip((t-${_s(st)})/${_s(ad)}\\,0\\,1))*${_s(fontSize * 1.2)}';
+    }
+    if (t.animOut == 'slide') {
+      yExpr += '+(1-clip((${_s(et)}-t)/${_s(ad)}\\,0\\,1))*${_s(fontSize * 1.2)}';
+    }
+    if (t.animIn == 'scroll') {
+      yExpr = '(h-(h+text_h)*clip((t-${_s(st)})/${_s(dur)}\\,0\\,1))';
+    }
+    final xExpr = switch (t.align) {
+      0 => '(w*${_s(tx)}-text_w/2)',
+      2 => '(w*${_s(tx)}-text_w/2)',
+      _ => '(w*${_s(tx)}-text_w/2)',
+    };
     final box = t.box
         ? ':box=1:boxcolor=black@0.55:boxborderw=${(fontSize * 0.25).round()}'
         : '';
-    g.add(
-      "[$vLabel]drawtext=fontfile='${escapeFilterPath(fontFile)}'"
-      ":textfile='${escapeFilterPath(tf)}':expansion=none"
-      ':fontsize=$fontSize:fontcolor=${_hexColor(t.color)}'
-      ':x=(w*${_s(t.x)}-text_w/2):y=(h*${_s(t.y)}-text_h/2)'
-      "$box:enable='between(t,${_s(t.startMs / 1000)},${_s(t.endMs / 1000)})'"
-      '[$next]',
-    );
+    final opts = StringBuffer()
+      ..write("drawtext=fontfile='${escapeFilterPath(font)}'")
+      ..write(":textfile='${escapeFilterPath(tf)}'")
+      ..write(t.kind == 'counter' ? ':expansion=normal' : ':expansion=none')
+      ..write(':fontsize=$fontSize:fontcolor=${_hexColor(t.color)}')
+      ..write(":x='$xExpr':y='$yExpr'")
+      ..write(':text_align=${const ['L', 'C', 'R'][t.align.clamp(0, 2)]}')
+      ..write(t.lineSpacing != 0 ? ':line_spacing=${(fontSize * t.lineSpacing).round()}' : '')
+      ..write(t.outline > 0
+          ? ':borderw=${(fontSize * t.outline).round().clamp(1, 100)}:bordercolor=${_hexColor(t.outlineColor)}'
+          : '')
+      ..write(t.shadow && !t.box
+          ? ':shadowx=${(fontSize * 0.04).round().clamp(1, 30)}:shadowy=${(fontSize * 0.04).round().clamp(1, 30)}:shadowcolor=black@0.6'
+          : '')
+      ..write(box)
+      ..write(alpha != null ? ":alpha='$alpha'" : '');
+    if (!canvas) {
+      g.add("[$vLabel]$opts:enable='$enable'[$next]");
+    } else {
+      // Texto en un lienzo transparente: permite rotarlo y revelarlo.
+      final chain = <String>[
+        'color=c=black@0:s=${w}x$h:r=$fps:d=${_s(dur)}',
+        'format=rgba',
+        '$opts',
+        'setpts=PTS-STARTPTS+${_s(st)}/TB',
+      ];
+      if (t.animIn == 'type') {
+        final lines = t.text.split('\n');
+        final maxLen = lines.fold<int>(1, (m, l) => math.max(m, l.length));
+        final tw = fontSize * 0.55 * maxLen;
+        chain.add(
+          "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*lt(X,${_s(w / 2 - tw / 2)}"
+          "+${_s(tw)}*clip((T-${_s(st)})/${_s(ad * 2)}\\,0\\,1))'",
+        );
+      }
+      if (t.rotation != 0) {
+        chain.add('rotate=a=${_s(t.rotation)}*PI/180:c=none:ow=iw:oh=ih');
+      }
+      g.add('${chain.join(',')}[tc$i]');
+      g.add(
+        "[$vLabel][tc$i]overlay=x=${_s(w * (t.x - 0.5))}:y=${_s(h * (t.y - 0.5))}"
+        ":eof_action=pass:format=auto:enable='$enable'[$next]",
+      );
+    }
     vLabel = next;
   }
   g.add('[$vLabel]null[vout]');

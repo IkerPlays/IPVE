@@ -403,6 +403,7 @@ class _Toolbar extends StatelessWidget {
       _Tool(Icons.layers_outlined, 'Capa', onAddOverlay),
       _Tool(Icons.music_note_outlined, 'Audio', onAddAudio),
       _Tool(Icons.title, 'Texto', onAddText),
+      _Tool(Icons.text_fields, 'Más texto', () => showTextMenuSheet(ctx, ed, () => askText(ctx, title: 'Texto'))),
     ];
     final sel = ed.selection.type;
     final locked = ed.selectionLocked;
@@ -524,7 +525,7 @@ class _Toolbar extends StatelessWidget {
           _Tool(
             Icons.palette_outlined,
             'Estilo',
-            () => showTextStyleSheet(ctx, ed),
+            () => showTextProSheet(ctx, ed),
           ),
         ]);
       }

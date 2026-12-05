@@ -425,6 +425,18 @@ class TextItem {
   double size; // altura de fuente relativa al alto del vídeo (0.02..0.2)
   int color; // ARGB
   bool box; // fondo semitransparente
+  String kind; // 'text' | 'counter' | 'bar'
+  String font; // '' = por defecto, clave de fuente o ruta .ttf/.otf
+  int align; // 0 izquierda, 1 centro, 2 derecha
+  double lineSpacing; // espacio extra entre líneas (relativo al tamaño)
+  double outline; // grosor del contorno (relativo al tamaño)
+  int outlineColor;
+  bool shadow;
+  double rotation; // grados
+  String animIn; // 'none' | 'fade' | 'slide' | 'type' | 'scroll'
+  String animOut; // 'none' | 'fade' | 'slide'
+  int animMs;
+  double barW, barH; // para kind 'bar' (relativos al encuadre)
 
   TextItem({
     String? id,
@@ -436,18 +448,23 @@ class TextItem {
     this.size = 0.07,
     this.color = 0xFFFFFFFF,
     this.box = false,
+    this.kind = 'text',
+    this.font = '',
+    this.align = 1,
+    this.lineSpacing = 0,
+    this.outline = 0,
+    this.outlineColor = 0xFF000000,
+    this.shadow = true,
+    this.rotation = 0,
+    this.animIn = 'none',
+    this.animOut = 'none',
+    this.animMs = 500,
+    this.barW = 0.6,
+    this.barH = 0.02,
   }) : id = id ?? newId();
 
-  TextItem copy({bool newIdentity = false}) => TextItem(
-    id: newIdentity ? newId() : id,
-    text: text,
-    startMs: startMs,
-    endMs: endMs,
-    x: x,
-    y: y,
-    size: size,
-    color: color,
-    box: box,
+  TextItem copy({bool newIdentity = false}) => TextItem.fromJson(
+    {...toJson(), if (newIdentity) 'id': newId()},
   );
 
   Map<String, dynamic> toJson() => {
@@ -460,6 +477,19 @@ class TextItem {
     'size': size,
     'color': color,
     'box': box,
+    'kind': kind,
+    'font': font,
+    'align': align,
+    'lineSpacing': lineSpacing,
+    'outline': outline,
+    'outlineColor': outlineColor,
+    'shadow': shadow,
+    'rotation': rotation,
+    'animIn': animIn,
+    'animOut': animOut,
+    'animMs': animMs,
+    'barW': barW,
+    'barH': barH,
   };
 
   factory TextItem.fromJson(Map<String, dynamic> j) => TextItem(
@@ -472,6 +502,19 @@ class TextItem {
     size: (j['size'] ?? 0.07).toDouble(),
     color: j['color'] ?? 0xFFFFFFFF,
     box: j['box'] ?? false,
+    kind: j['kind'] ?? 'text',
+    font: j['font'] ?? '',
+    align: j['align'] ?? 1,
+    lineSpacing: (j['lineSpacing'] ?? 0).toDouble(),
+    outline: (j['outline'] ?? 0).toDouble(),
+    outlineColor: j['outlineColor'] ?? 0xFF000000,
+    shadow: j['shadow'] ?? true,
+    rotation: (j['rotation'] ?? 0).toDouble(),
+    animIn: j['animIn'] ?? 'none',
+    animOut: j['animOut'] ?? 'none',
+    animMs: j['animMs'] ?? 500,
+    barW: (j['barW'] ?? 0.6).toDouble(),
+    barH: (j['barH'] ?? 0.02).toDouble(),
   );
 }
 

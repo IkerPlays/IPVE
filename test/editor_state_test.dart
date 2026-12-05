@@ -120,4 +120,20 @@ void main() {
     expect(q.overlayTrackCount, 3);
     expect(q.isMuted('a0'), isTrue);
   });
+
+  test('subtítulos SRT: importar y exportar', () {
+    final ed = make();
+    const srt = '1\n00:00:01,000 --> 00:00:02,500\nHola\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>Adiós</i>\nlínea 2\n';
+    expect(ed.importSubtitles(srt), 2);
+    expect(ed.project.texts[0].startMs, 1000);
+    expect(ed.project.texts[0].endMs, 2500);
+    expect(ed.project.texts[1].text, 'Adiós\nlínea 2');
+    expect(ed.exportSrt(), contains('00:00:03,000 --> 00:00:04,000'));
+    // Ida y vuelta JSON conserva el estilo.
+    final t = TextItem(text: 'x', startMs: 0, endMs: 1, animIn: 'type', rotation: 12, font: 'impact');
+    final back = TextItem.fromJson(t.toJson());
+    expect(back.animIn, 'type');
+    expect(back.rotation, 12);
+    expect(back.font, 'impact');
+  });
 }

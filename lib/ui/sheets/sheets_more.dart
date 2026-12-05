@@ -1,7 +1,10 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'dart:io';
+
 import '../../models/keyframes.dart';
+import '../../services/fonts.dart';
 import '../../models/project.dart';
 import '../../state/editor_state.dart';
 import '../theme.dart';
@@ -1107,5 +1110,263 @@ Future<void> showColorProSheet(BuildContext context, EditorState ed) {
         );
       },
     ),
+  );
+}
+
+
+// ---- Texto profesional (tanda 4) ------------------------------------------------------
+
+const _tColors = [
+  0xFFFFFFFF, 0xFF000000, 0xFFFFD60A, 0xFFFF453A, 0xFF30D158,
+  0xFF0A84FF, 0xFFBF5AF2, 0xFFFF9F0A, 0xFF00E5C3,
+];
+
+Widget _colorRow(int current, void Function(int) pick) => Padding(
+  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+  child: Wrap(spacing: 8, runSpacing: 8, children: [
+    for (final c in _tColors)
+      GestureDetector(
+        onTap: () => pick(c),
+        child: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: Color(c),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: current == c ? kAccent : Colors.white24,
+              width: current == c ? 3 : 1,
+            ),
+          ),
+        ),
+      ),
+  ]),
+);
+
+Future<void> showTextProSheet(BuildContext context, EditorState ed) {
+  return _sheet(
+    context,
+    (_) => StatefulBuilder(
+      builder: (ctx, setS) {
+        final t = ed.selectedText;
+        if (t == null) return const SizedBox();
+        void set(void Function() f) {
+          f();
+          ed.touch();
+          setS(() {});
+        }
+
+        void end() => ed.commit(label: 'Estilo de texto');
+        Widget chips<T>(Map<T, String> opts, T cur, void Function(T) pick) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Wrap(spacing: 8, children: [
+            for (final e in opts.entries)
+              ChoiceChip(
+                label: Text(e.value),
+                selected: cur == e.key,
+                onSelected: (_) {
+                  set(() => pick(e.key));
+                  end();
+                },
+              ),
+          ]),
+        );
+        Widget head(String x) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Text(x, style: const TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
+        );
+        String pct(double v) => '${(v * 100).round()}%';
+        final isBar = t.kind == 'bar';
+        return DefaultTabController(
+          length: 3,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.75),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const TabBar(tabs: [Tab(text: 'Estilo'), Tab(text: 'Fuente'), Tab(text: 'Animación')]),
+              Flexible(
+                child: TabBarView(children: [
+                  ListView(children: [
+                    _slider('Tamaño', pct(t.size), t.size, 0.02, 0.3, (v) => set(() => t.size = v), end),
+                    _slider('Posición horizontal', pct(t.x), t.x, 0, 1, (v) => set(() => t.x = v), end),
+                    _slider('Posición vertical', pct(t.y), t.y, 0, 1, (v) => set(() => t.y = v), end),
+                    if (!isBar)
+                      _slider('Rotación', '${t.rotation.round()}°', t.rotation, -180, 180,
+                          (v) => set(() => t.rotation = v), end),
+                    if (isBar) ...[
+                      _slider('Ancho', pct(t.barW), t.barW, 0.1, 1, (v) => set(() => t.barW = v), end),
+                      _slider('Alto', pct(t.barH), t.barH, 0.005, 0.1, (v) => set(() => t.barH = v), end),
+                    ],
+                    head('Color'),
+                    _colorRow(t.color, (c) {
+                      set(() => t.color = c);
+                      end();
+                    }),
+                    if (!isBar) ...[
+                      head('Alineación'),
+                      chips<int>({0: 'Izquierda', 1: 'Centro', 2: 'Derecha'}, t.align, (v) => t.align = v),
+                      _slider('Interlineado', pct(t.lineSpacing), t.lineSpacing, 0, 1,
+                          (v) => set(() => t.lineSpacing = v), end),
+                      _slider('Contorno', pct(t.outline), t.outline, 0, 0.15,
+                          (v) => set(() => t.outline = v), end),
+                      if (t.outline > 0)
+                        _colorRow(t.outlineColor, (c) {
+                          set(() => t.outlineColor = c);
+                          end();
+                        }),
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Sombra'),
+                        value: t.shadow,
+                        onChanged: (v) {
+                          set(() => t.shadow = v);
+                          end();
+                        },
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Fondo'),
+                        value: t.box,
+                        onChanged: (v) {
+                          set(() => t.box = v);
+                          end();
+                        },
+                      ),
+                    ],
+                  ]),
+                  ListView(children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: Row(children: [
+                        const Expanded(child: Text('Fuente (se aplica al exportar en Windows)',
+                            style: TextStyle(color: Colors.white54, fontSize: 11))),
+                        TextButton(
+                          onPressed: () async {
+                            final r = await FilePicker.pickFiles(
+                              type: FileType.custom,
+                              allowedExtensions: ['ttf', 'otf'],
+                            );
+                            final path = r.isEmpty ? null : r.first.path;
+                            if (path != null) {
+                              await loadCustomFont(path);
+                              set(() => t.font = path);
+                              end();
+                            }
+                          },
+                          child: const Text('Importar .ttf'),
+                        ),
+                      ]),
+                    ),
+                    ListTile(
+                      dense: true,
+                      title: const Text('Predeterminada'),
+                      trailing: t.font.isEmpty ? const Icon(Icons.check, color: kAccent) : null,
+                      onTap: () {
+                        set(() => t.font = '');
+                        end();
+                      },
+                    ),
+                    for (final e in fontCatalog.entries)
+                      ListTile(
+                        dense: true,
+                        title: Text(
+                          '${e.value.$1}  —  Aa Bb 123',
+                          style: TextStyle(fontFamily: previewFamily(e.key), fontSize: 16),
+                        ),
+                        trailing: t.font == e.key ? const Icon(Icons.check, color: kAccent) : null,
+                        onTap: () {
+                          set(() => t.font = e.key);
+                          end();
+                        },
+                      ),
+                    if (t.font.isNotEmpty && !fontCatalog.containsKey(t.font))
+                      ListTile(
+                        dense: true,
+                        title: Text('Importada: ${t.font.split(RegExp(r'[\\/]')).last}'),
+                        trailing: const Icon(Icons.check, color: kAccent),
+                      ),
+                  ]),
+                  ListView(children: [
+                    head('Entrada'),
+                    chips<String>({
+                      'none': 'Ninguna',
+                      'fade': 'Fundido',
+                      'slide': 'Deslizar',
+                      'type': 'Máquina de escribir',
+                      'scroll': 'Créditos (scroll)',
+                    }, t.animIn, (v) => t.animIn = v),
+                    head('Salida'),
+                    chips<String>({'none': 'Ninguna', 'fade': 'Fundido', 'slide': 'Deslizar'},
+                        t.animOut, (v) => t.animOut = v),
+                    _slider('Duración de la animación', '${t.animMs} ms', t.animMs.toDouble(), 100, 2000,
+                        (v) => set(() => t.animMs = v.round()), end),
+                  ]),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// Menú de elementos de texto: texto, plantillas, contador, barra, subtítulos.
+Future<void> showTextMenuSheet(
+  BuildContext context,
+  EditorState ed,
+  Future<String?> Function() askText,
+) {
+  return _sheet(
+    context,
+    (sheetCtx) {
+      Widget item(IconData i, String t, String sub, Future<void> Function() f) => ListTile(
+        dense: true,
+        leading: Icon(i, color: kAccent),
+        title: Text(t),
+        subtitle: Text(sub, style: const TextStyle(fontSize: 11)),
+        onTap: () async {
+          Navigator.pop(sheetCtx);
+          await f();
+        },
+      );
+      Future<void> tpl(String label, TextItem Function(String) make, {String? ask}) async {
+        final txt = ask == null ? '' : (await askText() ?? '');
+        if (ask != null && txt.trim().isEmpty) return;
+        ed.addTextItem(make(txt));
+      }
+
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.75),
+        child: ListView(shrinkWrap: true, children: [
+          const Center(child: Text('Añadir texto', style: TextStyle(fontWeight: FontWeight.w700))),
+          item(Icons.title, 'Texto', 'Título o subtítulo normal', () => tpl('t', (s) => TextItem(text: s, startMs: 0, endMs: 0), ask: 'x')),
+          item(Icons.view_headline, 'Título animado', 'Entra con fundido y desliza', () => tpl('t', (s) => TextItem(text: s, startMs: 0, endMs: 0, size: 0.11, animIn: 'slide', animOut: 'fade', outline: 0.04, color: 0xFFFFD60A), ask: 'x')),
+          item(Icons.subtitles, 'Tercio inferior', 'Banda con nombre abajo a la izquierda', () => tpl('t', (s) => TextItem(text: s, startMs: 0, endMs: 0, x: 0.25, y: 0.85, size: 0.05, box: true, align: 0, animIn: 'slide', animOut: 'fade'), ask: 'x')),
+          item(Icons.keyboard, 'Máquina de escribir', 'Aparece letra a letra', () => tpl('t', (s) => TextItem(text: s, startMs: 0, endMs: 0, animIn: 'type', outline: 0.03), ask: 'x')),
+          item(Icons.movie_filter, 'Créditos que se desplazan', 'Sube por la pantalla', () => tpl('t', (s) => TextItem(text: s, startMs: 0, endMs: 0, animIn: 'scroll', size: 0.06), ask: 'x')),
+          item(Icons.timer_outlined, 'Contador / cronómetro', 'MM:SS desde el inicio del elemento', () => tpl('t', (s) => TextItem(text: '', startMs: 0, endMs: 0, kind: 'counter', size: 0.09, y: 0.12, outline: 0.04))),
+          item(Icons.linear_scale, 'Barra de progreso', 'Se llena durante su duración', () => tpl('t', (s) => TextItem(text: '', startMs: 0, endMs: 0, kind: 'bar', y: 0.94, color: 0xFF00E5C3))),
+          const Divider(),
+          item(Icons.file_open, 'Importar subtítulos (.srt / .vtt)', 'Crea un texto por cada línea', () async {
+            final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['srt', 'vtt']);
+            final path = r.isEmpty ? null : r.first.path;
+            if (path == null) return;
+            final n = ed.importSubtitles(await File(path).readAsString());
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n subtítulos importados')));
+            }
+          }),
+          item(Icons.save_alt, 'Exportar subtítulos (.srt)', 'Guarda los textos como archivo SRT', () async {
+            final dir = await FilePicker.getDirectoryPath();
+            if (dir == null) return;
+            final f = File('$dir${Platform.pathSeparator}${ed.project.name}.srt');
+            await f.writeAsString(ed.exportSrt());
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Guardado: ${f.path}')));
+            }
+          }),
+        ]),
+      );
+    },
   );
 }

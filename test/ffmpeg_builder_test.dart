@@ -105,6 +105,15 @@ void main() {
         endMs: 4000,
         box: true,
         color: 0xFFFFD60A));
+    project.texts.addAll([
+      TextItem(text: 'Fade\nDos líneas', startMs: 200, endMs: 3000, animIn: 'fade', animOut: 'fade', align: 0, outline: 0.06, lineSpacing: 0.2),
+      TextItem(text: 'Slide', startMs: 300, endMs: 3000, animIn: 'slide', animOut: 'slide', y: 0.2),
+      TextItem(text: 'Escribiendo...', startMs: 400, endMs: 3500, animIn: 'type', y: 0.8),
+      TextItem(text: 'Girado', startMs: 500, endMs: 3000, rotation: 15, x: 0.3, y: 0.3, box: true),
+      TextItem(text: 'Créditos\nlínea 2\nlínea 3', startMs: 0, endMs: 4000, animIn: 'scroll', x: 0.8),
+      TextItem(text: '', startMs: 100, endMs: 3000, kind: 'counter', x: 0.1, y: 0.1),
+      TextItem(text: '', startMs: 100, endMs: 3000, kind: 'bar', y: 0.95),
+    ]);
     project.audios.add(AudioItem(
         path: m,
         name: 'm',
