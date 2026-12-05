@@ -48,8 +48,15 @@ class PreviewPanel extends StatelessWidget {
                                 : BoxFit.contain,
                             fill: Colors.black,
                           ),
+                        for (final o in editor.project.overlays)
+                          if (!editor.project.isHidden('o${o.track}') &&
+                              ms >= o.startMs &&
+                              ms < o.endMs)
+                            _OverlayView(item: o, size: box.biggest, preview: preview),
                         for (final t in editor.project.texts)
-                          if (ms >= t.startMs && ms < t.endMs)
+                          if (!editor.project.isHidden('text') &&
+                              ms >= t.startMs &&
+                              ms < t.endMs)
                             _TextOverlay(item: t, size: box.biggest),
                       ],
                     );
@@ -57,6 +64,40 @@ class PreviewPanel extends StatelessWidget {
                 );
               },
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OverlayView extends StatelessWidget {
+  final OverlayItem item;
+  final Size size;
+  final PreviewController preview;
+  const _OverlayView({required this.item, required this.size, required this.preview});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = size.width * item.scale;
+    final vc = item.kind == ClipKind.video ? preview.overlayVideo(item.id) : null;
+    final Widget content = item.kind == ClipKind.image
+        ? Image.file(File(item.path), fit: BoxFit.contain)
+        : vc != null
+            ? Video(controller: vc, controls: NoVideoControls, fill: Colors.transparent)
+            : const SizedBox();
+    return Positioned(
+      left: size.width * item.x,
+      top: size.height * item.y,
+      child: FractionalTranslation(
+        translation: const Offset(-0.5, -0.5),
+        child: Opacity(
+          opacity: item.opacity,
+          child: SizedBox(
+            width: w,
+            child: item.kind == ClipKind.video
+                ? AspectRatio(aspectRatio: 16 / 9, child: content)
+                : content,
           ),
         ),
       ),

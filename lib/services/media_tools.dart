@@ -85,18 +85,67 @@ class MediaTools {
 
   /// Genera una miniatura JPG; devuelve null si falla.
   static Future<String?> thumbnail(String path, String outPath,
-      {int atMs = 0}) async {
+      {int atMs = 0, int maxHeight = 240}) async {
     try {
       if (Platform.isAndroid) {
         return await nativeChannel.invokeMethod<String>('thumbnail',
-            {'path': path, 'out': outPath, 'atMs': atMs});
+            {'path': path, 'out': outPath, 'atMs': atMs, 'maxH': maxHeight});
       }
       final res = await Process.run(FfmpegLocator.ffmpeg, [
         '-y', '-loglevel', 'error',
         '-ss', (atMs / 1000).toStringAsFixed(3),
         '-i', path,
         '-frames:v', '1',
-        '-vf', 'scale=-2:240',
+        if (maxHeight > 0) ...['-vf', 'scale=-2:$maxHeight'],
+        outPath,
+      ]);
+      return res.exitCode == 0 && File(outPath).existsSync() ? outPath : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Tira de [count] miniaturas repartidas por todo el vídeo.
+  static Future<List<String>> strip(
+      String path, String dir, String id, int durationMs, int count) async {
+    try {
+      if (Platform.isAndroid) {
+        final r = await nativeChannel.invokeListMethod<String>('strip', {
+          'path': path, 'dir': dir, 'id': id, 'durationMs': durationMs, 'count': count,
+        });
+        return r ?? [];
+      }
+      final secs = durationMs / 1000;
+      final res = await Process.run(FfmpegLocator.ffmpeg, [
+        '-y', '-loglevel', 'error',
+        '-i', path,
+        '-vf', 'fps=${(count / secs).toStringAsFixed(5)},scale=-2:120',
+        '-frames:v', '$count',
+        p.join(dir, '${id}_s%02d.jpg'),
+      ]);
+      if (res.exitCode != 0) return [];
+      final out = <String>[];
+      for (var i = 1; i <= count; i++) {
+        final f = p.join(dir, '${id}_s${i.toString().padLeft(2, '0')}.jpg');
+        if (File(f).existsSync()) out.add(f);
+      }
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Imagen PNG con la forma de onda (solo escritorio por ahora).
+  static Future<String?> waveform(String path, String outPath) async {
+    if (Platform.isAndroid) return null;
+    try {
+      final res = await Process.run(FfmpegLocator.ffmpeg, [
+        '-y', '-loglevel', 'error',
+        '-i', path,
+        '-filter_complex',
+        'aformat=channel_layouts=mono,showwavespic=s=1600x100:colors=0x9BFFE9,'
+            'format=rgba,colorkey=0x000000:0.2:0.1',
+        '-frames:v', '1',
         outPath,
       ]);
       return res.exitCode == 0 && File(outPath).existsSync() ? outPath : null;

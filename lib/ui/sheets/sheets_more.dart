@@ -1,0 +1,357 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../models/project.dart';
+import '../../state/editor_state.dart';
+import '../theme.dart';
+
+Future<void> _sheet(BuildContext context, WidgetBuilder builder) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 620),
+    builder: (ctx) => SafeArea(
+      child: Padding(padding: const EdgeInsets.only(bottom: 16), child: builder(ctx)),
+    ),
+  );
+}
+
+Widget _slider(String label, String value, double v, double min, double max,
+    void Function(double) onChanged, VoidCallback onEnd, {int? divisions}) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Text(label),
+        const Spacer(),
+        Text(value, style: const TextStyle(color: kAccent)),
+      ]),
+      Slider(
+        min: min,
+        max: max,
+        divisions: divisions,
+        value: v.clamp(min, max).toDouble(),
+        onChanged: onChanged,
+        onChangeEnd: (_) => onEnd(),
+      ),
+    ]),
+  );
+}
+
+// ---- Transiciones ---------------------------------------------------------------
+
+Future<void> showTransitionSheet(BuildContext context, EditorState ed, int index) {
+  ed.select(SelectionType.clip, ed.project.clips[index].id);
+  return _sheet(context, (_) => StatefulBuilder(builder: (ctx, setS) {
+        if (index >= ed.project.clips.length - 1) return const SizedBox();
+        final c = ed.project.clips[index];
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Transición con el clip siguiente',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final e in transitionLabels.entries)
+                ChoiceChip(
+                  label: Text(e.value),
+                  selected: c.transition == e.key,
+                  onSelected: (_) {
+                    ed.setTransition(e.key, c.transitionMs);
+                    setS(() {});
+                  },
+                ),
+            ]),
+          ),
+          if (c.transition != 'none')
+            _slider('Duración', '${(c.transitionMs / 1000).toStringAsFixed(1)} s',
+                c.transitionMs.toDouble(), 200, 2000, (v) {
+              c.transitionMs = (v / 100).round() * 100;
+              ed.touch();
+              setS(() {});
+            }, () => ed.commit(label: 'Duración de transición'), divisions: 18),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
+            child: Text(
+              'La vista previa muestra un corte; la transición se aplica al exportar. '
+              'En Android se exporta como fundido a negro.',
+              style: TextStyle(color: Colors.white54, fontSize: 11),
+            ),
+          ),
+        ]);
+      }));
+}
+
+// ---- Capa (PiP) --------------------------------------------------------------------
+
+Future<void> showOverlaySheet(BuildContext context, EditorState ed) {
+  return _sheet(context, (_) => StatefulBuilder(builder: (ctx, setS) {
+        final o = ed.selectedOverlay;
+        if (o == null) return const SizedBox();
+        void set(void Function() f) {
+          f();
+          ed.touch();
+          setS(() {});
+        }
+
+        void end() => ed.commit(label: 'Editar capa');
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          _slider('Tamaño', '${(o.scale * 100).round()}%', o.scale, 0.05, 1.5,
+              (v) => set(() => o.scale = v), end),
+          _slider('Posición horizontal', '${(o.x * 100).round()}%', o.x, 0, 1,
+              (v) => set(() => o.x = v), end),
+          _slider('Posición vertical', '${(o.y * 100).round()}%', o.y, 0, 1,
+              (v) => set(() => o.y = v), end),
+          _slider('Opacidad', '${(o.opacity * 100).round()}%', o.opacity, 0, 1,
+              (v) => set(() => o.opacity = v), end),
+          if (o.kind == ClipKind.video && o.hasAudio)
+            _slider('Volumen', '${(o.volume * 100).round()}%', o.volume, 0, 2,
+                (v) => set(() => o.volume = v), end),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
+            child: Text('Las capas se exportan en Windows. En Android aún no.',
+                style: TextStyle(color: Colors.white54, fontSize: 11)),
+          ),
+        ]);
+      }));
+}
+
+// ---- Slip / Roll ----------------------------------------------------------------------
+
+Future<void> showSlipSheet(BuildContext context, EditorState ed) {
+  var last = 0.0;
+  return _sheet(context, (_) => StatefulBuilder(builder: (ctx, setS) {
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Deslizar contenido (slip)',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          _slider('Desplazamiento', '${last.round()} ms', last, -3000, 3000, (v) {
+            ed.slipSelected((v - last).round(), commitNow: false);
+            last = v;
+            setS(() {});
+          }, () => ed.commit(label: 'Deslizar contenido (slip)')),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text('Cambia qué parte del vídeo se ve, sin mover el clip ni su duración.',
+                style: TextStyle(color: Colors.white54, fontSize: 11)),
+          ),
+        ]);
+      }));
+}
+
+Future<void> showRollSheet(BuildContext context, EditorState ed) {
+  var last = 0.0;
+  return _sheet(context, (_) => StatefulBuilder(builder: (ctx, setS) {
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Ajustar corte con el clip siguiente (roll)',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          _slider('Mover el corte', '${last.round()} ms', last, -3000, 3000, (v) {
+            ed.rollWithNext((v - last).round(), commitNow: false);
+            last = v;
+            setS(() {});
+          }, () => ed.commit(label: 'Ajustar corte (roll)')),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text('Alarga un clip y acorta el otro: la duración total no cambia.',
+                style: TextStyle(color: Colors.white54, fontSize: 11)),
+          ),
+        ]);
+      }));
+}
+
+// ---- Proyecto -----------------------------------------------------------------------------
+
+Future<void> showProjectSheet(BuildContext context, EditorState ed) {
+  return _sheet(context, (_) => StatefulBuilder(builder: (ctx, setS) {
+        final p = ed.project;
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Ajustes del proyecto', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final a in aspectPresets)
+                  ChoiceChip(
+                    label: Text(a.label),
+                    selected: p.aspectW == a.w && p.aspectH == a.h,
+                    onSelected: (_) {
+                      ed.setAspect(a.w, a.h);
+                      setS(() {});
+                    },
+                  ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final f in const [24, 25, 30, 50, 60, 120])
+                  ChoiceChip(
+                    label: Text('$f fps'),
+                    selected: p.fps == f,
+                    onSelected: (_) {
+                      ed.setFps(f);
+                      setS(() {});
+                    },
+                  ),
+              ]),
+            ),
+          ),
+          SwitchListTile(
+            title: const Text('Ripple al eliminar clips'),
+            subtitle: const Text('Cierra el hueco también en texto, audio y capas'),
+            value: p.ripple,
+            onChanged: (v) {
+              ed.setRipple(v);
+              setS(() {});
+            },
+          ),
+        ]);
+      }));
+}
+
+// ---- Historial y papelera ----------------------------------------------------------------------
+
+Future<void> showHistorySheet(BuildContext context, EditorState ed) {
+  return _sheet(context, (_) => StatefulBuilder(builder: (ctx, setS) {
+        final labels = ed.historyLabels;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Historial de cambios', style: TextStyle(fontWeight: FontWeight.w700)),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                reverse: false,
+                itemCount: labels.length,
+                itemBuilder: (_, i) {
+                  final idx = labels.length - 1 - i;
+                  final current = idx == ed.historyIndex;
+                  return ListTile(
+                    dense: true,
+                    leading: Icon(current ? Icons.radio_button_checked : Icons.circle_outlined,
+                        size: 16, color: current ? kAccent : Colors.white38),
+                    title: Text(labels[idx],
+                        style: TextStyle(
+                            color: idx > ed.historyIndex ? Colors.white38 : Colors.white)),
+                    onTap: () {
+                      ed.jumpToHistory(idx);
+                      setS(() {});
+                    },
+                  );
+                },
+              ),
+            ),
+          ]),
+        );
+      }));
+}
+
+Future<void> showTrashSheet(BuildContext context, EditorState ed) {
+  return _sheet(context, (_) => StatefulBuilder(builder: (ctx, setS) {
+        final items = ed.project.trash;
+        const icons = {
+          'clip': Icons.movie,
+          'text': Icons.title,
+          'audio': Icons.music_note,
+          'overlay': Icons.layers,
+        };
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const SizedBox(width: 20),
+              const Text('Papelera', style: TextStyle(fontWeight: FontWeight.w700)),
+              const Spacer(),
+              TextButton(
+                onPressed: items.isEmpty
+                    ? null
+                    : () {
+                        ed.emptyTrash();
+                        setS(() {});
+                      },
+                child: const Text('Vaciar'),
+              ),
+            ]),
+            if (items.isEmpty)
+              const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('La papelera está vacía', style: TextStyle(color: Colors.white54))),
+            Flexible(
+              child: ListView(shrinkWrap: true, children: [
+                for (final e in items)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(icons[e.type]),
+                    title: Text((e.data['name'] ?? e.data['text'] ?? e.type).toString(),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(e.deletedAt.toLocal().toString().substring(0, 16)),
+                    trailing: TextButton(
+                      onPressed: () {
+                        ed.restoreFromTrash(e);
+                        setS(() {});
+                      },
+                      child: const Text('Restaurar'),
+                    ),
+                  ),
+              ]),
+            ),
+          ]),
+        );
+      }));
+}
+
+// ---- Marcadores --------------------------------------------------------------------------------
+
+const _markerColors = <int>[0xFFFFD60A, 0xFFFF453A, 0xFF30D158, 0xFF0A84FF, 0xFFBF5AF2, 0xFFFFFFFF];
+
+Future<void> showMarkerDialog(BuildContext context, EditorState ed, Marker m) {
+  final ctl = TextEditingController(text: m.name);
+  var color = m.color;
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setS) => AlertDialog(
+        title: Text('Marcador · ${formatMs(m.ms, fraction: true)}'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: ctl, decoration: const InputDecoration(labelText: 'Nombre')),
+          const SizedBox(height: 14),
+          Wrap(spacing: 10, children: [
+            for (final c in _markerColors)
+              GestureDetector(
+                onTap: () => setS(() => color = c),
+                child: CircleAvatar(
+                  radius: 14,
+                  backgroundColor: Color(c),
+                  child: color == c ? const Icon(Icons.check, size: 16, color: Colors.black) : null,
+                ),
+              ),
+          ]),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () {
+                ed.deleteMarker(m);
+                Navigator.pop(ctx);
+              },
+              child: const Text('Eliminar')),
+          TextButton(
+              onPressed: () {
+                ed.seek(m.ms);
+                Navigator.pop(ctx);
+              },
+              child: const Text('Ir aquí')),
+          FilledButton(
+              onPressed: () {
+                ed.editMarker(m, name: ctl.text.trim(), color: color);
+                Navigator.pop(ctx);
+              },
+              child: const Text('Guardar')),
+        ],
+      ),
+    ),
+  );
+}

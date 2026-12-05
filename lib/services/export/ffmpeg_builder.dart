@@ -113,13 +113,31 @@ FfmpegJob buildFfmpegJob({
     }
   }
   final audioBase = project.clips.length;
-  for (final a in project.audios) {
+  final audios = project.audios
+      .where((a) => !project.isHidden('a${a.track}') && !project.isMuted('a${a.track}'))
+      .toList();
+  for (final a in audios) {
     args.addAll(['-i', a.path]);
+  }
+  final overlays = (project.overlays
+          .where((o) => !project.isHidden('o${o.track}'))
+          .toList()
+        ..sort((a, b) => a.track.compareTo(b.track)));
+  final overlayBase = audioBase + audios.length;
+  for (final o in overlays) {
+    if (o.kind == ClipKind.image) {
+      args.addAll([
+        '-loop', '1', '-framerate', '$fps',
+        '-t', _s(o.durationMs / 1000),
+        '-i', o.path,
+      ]);
+    } else {
+      args.addAll(['-i', o.path]);
+    }
   }
 
   // --- Grafo de filtros --------------------------------------------------
   final g = <String>[];
-  final concatIn = StringBuffer();
 
   for (var i = 0; i < project.clips.length; i++) {
     final c = project.clips[i];
@@ -171,7 +189,8 @@ FfmpegJob buildFfmpegJob({
         'atrim=start=${_s(c.inMs / 1000)}:end=${_s(c.outMs / 1000)}',
         'asetpts=PTS-STARTPTS',
         for (final t in _atempoChain(c.speed)) 'atempo=${_s(t)}',
-        if (c.volume != 1) 'volume=${_s(c.volume)}',
+        if (project.isMuted('v')) 'volume=0'
+        else if (c.volume != 1) 'volume=${_s(c.volume)}',
         if (c.fadeInMs > 0) 'afade=t=in:st=0:d=${_s(c.fadeInMs / 1000)}',
         if (c.fadeOutMs > 0)
           'afade=t=out:st=${_s((durS - c.fadeOutMs / 1000).clamp(0, durS))}'
@@ -185,17 +204,73 @@ FfmpegJob buildFfmpegJob({
       g.add('anullsrc=r=48000:cl=stereo:d=${_s(durS)},'
           'aformat=sample_fmts=fltp:channel_layouts=stereo[a$i]');
     }
-    concatIn.write('[v$i][a$i]');
   }
 
-  g.add('${concatIn}concat=n=${project.clips.length}:v=1:a=1[vcat][acat]');
+  // Unión de clips: corte (concat) o transición (xfade + acrossfade).
+  if (project.clips.length == 1) {
+    g.add('[v0]null[vcat]');
+    g.add('[a0]anull[acat]');
+  } else {
+    var curV = 'v0';
+    var curA = 'a0';
+    var lenMs = project.clips.first.durationMs;
+    for (var i = 1; i < project.clips.length; i++) {
+      final ov = project.overlapAfter(i - 1);
+      final last = i == project.clips.length - 1;
+      final outV = last ? 'vcat' : 'x$i';
+      final outA = last ? 'acat' : 'ax$i';
+      if (ov > 0) {
+        final t = project.clips[i - 1].transition;
+        g.add('[$curV][v$i]xfade=transition=$t:duration=${_s(ov / 1000)}'
+            ':offset=${_s((lenMs - ov) / 1000)}[$outV]');
+        g.add('[$curA][a$i]acrossfade=d=${_s(ov / 1000)}:c1=tri:c2=tri[$outA]');
+        lenMs += project.clips[i].durationMs - ov;
+      } else {
+        g.add('[$curV][$curA][v$i][a$i]concat=n=2:v=1:a=1[$outV][$outA]');
+        lenMs += project.clips[i].durationMs;
+      }
+      curV = outV;
+      curA = outA;
+    }
+  }
+
+  // Capas superpuestas (picture-in-picture)
+  var vLabel = 'vcat';
+  final overlayAudio = <String>[];
+  for (var k = 0; k < overlays.length; k++) {
+    final o = overlays[k];
+    final idx = overlayBase + k;
+    final ow = (w * o.scale).round().clamp(16, 16384);
+    final ovw = ow.isOdd ? ow + 1 : ow;
+    final chain = <String>[
+      if (o.kind == ClipKind.video)
+        'trim=start=${_s(o.inMs / 1000)}:end=${_s(o.outMs / 1000)}',
+      'setpts=PTS-STARTPTS+${_s(o.startMs / 1000)}/TB',
+      'fps=$fps',
+      'scale=$ovw:-2',
+      'format=rgba',
+      if (o.opacity < 1) 'colorchannelmixer=aa=${_s(o.opacity)}',
+    ];
+    g.add('[$idx:v]${chain.join(',')}[ov$k]');
+    final next = 'vo$k';
+    g.add("[$vLabel][ov$k]overlay=x=${_s(w * o.x)}-w/2:y=${_s(h * o.y)}-h/2"
+        ":format=auto:eof_action=pass"
+        ":enable='between(t,${_s(o.startMs / 1000)},${_s(o.endMs / 1000)})'[$next]");
+    vLabel = next;
+    if (o.kind == ClipKind.video && o.hasAudio && o.volume > 0 && !project.isMuted('o${o.track}')) {
+      g.add('[$idx:a]atrim=start=${_s(o.inMs / 1000)}:end=${_s(o.outMs / 1000)},'
+          'asetpts=PTS-STARTPTS,volume=${_s(o.volume)},aresample=48000,'
+          'aformat=sample_fmts=fltp:channel_layouts=stereo,'
+          'adelay=${o.startMs}|${o.startMs}[oa$k]');
+      overlayAudio.add('oa$k');
+    }
+  }
 
   // Textos
-  var vLabel = 'vcat';
   final textFiles = <String, String>{};
   for (var i = 0; i < project.texts.length; i++) {
     final t = project.texts[i];
-    if (t.text.trim().isEmpty) continue;
+    if (t.text.trim().isEmpty || project.isHidden('text')) continue;
     final tf = '$workDir/text_$i.txt';
     textFiles[tf] = t.text;
     final fontSize = (h * t.size).round().clamp(8, 2000);
@@ -213,21 +288,21 @@ FfmpegJob buildFfmpegJob({
   }
   g.add('[$vLabel]null[vout]');
 
-  // Audio extra
+  // Audio extra (música + audio de capas)
   var aLabel = 'acat';
-  if (project.audios.isNotEmpty) {
-    final mix = StringBuffer('[acat]');
-    for (var k = 0; k < project.audios.length; k++) {
-      final a = project.audios[k];
-      final idx = audioBase + k;
-      g.add('[$idx:a]atrim=start=${_s(a.inMs / 1000)}:end=${_s(a.outMs / 1000)},'
-          'asetpts=PTS-STARTPTS,volume=${_s(a.volume)},aresample=48000,'
-          'aformat=sample_fmts=fltp:channel_layouts=stereo,'
-          'adelay=${a.startMs}|${a.startMs}[m$k]');
-      mix.write('[m$k]');
-    }
-    g.add('${mix}amix=inputs=${project.audios.length + 1}:normalize=0'
-        ':duration=longest:dropout_transition=0[aout]');
+  final mixIn = <String>[...overlayAudio];
+  for (var k = 0; k < audios.length; k++) {
+    final a = audios[k];
+    final idx = audioBase + k;
+    g.add('[$idx:a]atrim=start=${_s(a.inMs / 1000)}:end=${_s(a.outMs / 1000)},'
+        'asetpts=PTS-STARTPTS,volume=${_s(a.volume)},aresample=48000,'
+        'aformat=sample_fmts=fltp:channel_layouts=stereo,'
+        'adelay=${a.startMs}|${a.startMs}[m$k]');
+    mixIn.add('m$k');
+  }
+  if (mixIn.isNotEmpty) {
+    g.add('[acat]${mixIn.map((e) => '[$e]').join()}amix=inputs=${mixIn.length + 1}'
+        ':normalize=0:duration=longest:dropout_transition=0[aout]');
     aLabel = 'aout';
   }
   if (aLabel == 'acat') {

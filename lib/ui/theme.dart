@@ -49,3 +49,13 @@ String formatMs(int ms, {bool fraction = false}) {
   final cs = (total % 1000) ~/ 10;
   return '$base.${cs.toString().padLeft(2, '0')}';
 }
+
+/// Timecode con fotogramas: MM:SS:FF.
+String formatTimecode(int ms, int fps) {
+  final total = ms < 0 ? 0 : ms;
+  final m = total ~/ 60000;
+  final s = (total ~/ 1000) % 60;
+  final f = ((total % 1000) * fps / 1000).floor();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(m)}:${two(s)}:${two(f)}';
+}

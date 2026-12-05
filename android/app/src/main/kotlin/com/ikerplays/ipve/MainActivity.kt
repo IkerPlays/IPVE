@@ -49,7 +49,17 @@ class MainActivity : FlutterActivity() {
                 thumbnail(
                     call.argument<String>("path")!!,
                     call.argument<String>("out")!!,
-                    (call.argument<Number>("atMs") ?: 0).toLong()
+                    (call.argument<Number>("atMs") ?: 0).toLong(),
+                    (call.argument<Number>("maxH") ?: 240).toInt()
+                )
+            }
+            "strip" -> background(result) {
+                strip(
+                    call.argument<String>("path")!!,
+                    call.argument<String>("dir")!!,
+                    call.argument<String>("id")!!,
+                    (call.argument<Number>("durationMs") ?: 0).toLong(),
+                    (call.argument<Number>("count") ?: 8).toInt()
                 )
             }
             "export" -> {
@@ -106,6 +116,12 @@ class MainActivity : FlutterActivity() {
                     result.error("install_failed", e.message, null)
                 }
             }
+            "requestNotifications" -> {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                }
+                result.success(null)
+            }
             "uninstallSelf" -> {
                 val i = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -139,13 +155,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun thumbnail(path: String, out: String, atMs: Long): String? {
+    private fun thumbnail(path: String, out: String, atMs: Long, maxH: Int): String? {
         val ext = path.substringAfterLast('.', "").lowercase()
         var bmp: Bitmap? = null
         if (ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "gif", "heic")) {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, o)
-            val sample = maxOf(1, o.outHeight / 240)
+            val sample = if (maxH > 0) maxOf(1, o.outHeight / maxH) else 1
             bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
         } else {
             val r = MediaMetadataRetriever()
@@ -157,11 +173,31 @@ class MainActivity : FlutterActivity() {
             }
         }
         if (bmp == null) return null
-        val scaled = if (bmp.height > 240) {
-            Bitmap.createScaledBitmap(bmp, bmp.width * 240 / bmp.height, 240, true)
+        val scaled = if (maxH > 0 && bmp.height > maxH) {
+            Bitmap.createScaledBitmap(bmp, bmp.width * maxH / bmp.height, maxH, true)
         } else bmp
-        FileOutputStream(out).use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+        FileOutputStream(out).use { scaled.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         return out
+    }
+
+    private fun strip(path: String, dir: String, id: String, durationMs: Long, count: Int): List<String> {
+        val res = mutableListOf<String>()
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(path)
+            for (i in 0 until count) {
+                val t = durationMs * 1000 * (2 * i + 1) / (2L * count)
+                val bmp = r.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+                val h = 120
+                val sc = Bitmap.createScaledBitmap(bmp, bmp.width * h / bmp.height, h, true)
+                val f = File(dir, "${id}_s${(i + 1).toString().padStart(2, '0')}.jpg")
+                FileOutputStream(f).use { sc.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                res.add(f.absolutePath)
+            }
+        } finally {
+            r.release()
+        }
+        return res
     }
 
     private fun saveToMediaStore(

@@ -22,6 +22,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
   String? _error;
   String? _busyTag;
   double _progress = 0;
+  String? _stage;
 
   @override
   void initState() {
@@ -83,6 +84,8 @@ class _UpdatesPageState extends State<UpdatesPage> {
     try {
       final out = await UpdateService.install(r, cur, (p) {
         if (mounted) setState(() => _progress = p);
+      }, onStage: (s) {
+        if (mounted) setState(() => _stage = s);
       });
       if (!mounted) return;
       switch (out) {
@@ -182,6 +185,19 @@ class _UpdatesPageState extends State<UpdatesPage> {
             ),
           ),
           const SizedBox(height: 8),
+          if (_busyTag != null)
+            Card(
+              color: kAccent.withValues(alpha: 0.12),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_stage ?? 'Descargando… ${(_progress * 100).round()}%'),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                      value: _stage != null ? null : (_progress > 0 ? _progress : null)),
+                ]),
+              ),
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(12),

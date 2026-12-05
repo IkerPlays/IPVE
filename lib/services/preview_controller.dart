@@ -48,6 +48,12 @@ class PreviewController extends ChangeNotifier {
   int _imageBaseMs = 0;
 
   final Map<String, Player> _audioPlayers = {};
+
+  /// Reproductores de las capas (PiP) activas bajo el cabezal.
+  final Map<String, _OverlayPlayer> _overlayPlayers = {};
+  final Set<String> _overlayActive = {};
+  Set<String> get activeOverlayIds => _overlayActive;
+  VideoController? overlayVideo(String id) => _overlayPlayers[id]?.video;
   final Set<String> _audioActive = {};
 
   /// MediaClip actual que se muestra (para decidir imagen o vídeo).
@@ -58,7 +64,7 @@ class PreviewController extends ChangeNotifier {
 
   String _keyOf(MediaClip c) => '${c.id}|${c.path}|${c.speed}|${c.volume}|'
       '${c.rotation}|${c.flipH}|${c.flipV}|${c.fill}|'
-      '${colorFilters(c.adjust)}';
+      '${editor.project.isMuted('v')}|${colorFilters(c.adjust)}';
 
   void _onEditorChanged() {
     // Si cambian los ajustes del clip actual, se reaplican.
@@ -82,7 +88,9 @@ class PreviewController extends ChangeNotifier {
   Future<void> _applyClipProperties(MediaClip c) async {
     if (c.kind == ClipKind.image) return;
     await player.setRate(c.speed);
-    await player.setVolume((c.volume * 100).clamp(0, 130).toDouble());
+    await player.setVolume(editor.project.isMuted('v')
+        ? 0
+        : (c.volume * 100).clamp(0, 130).toDouble());
     final f = <String>[];
     switch (c.rotation % 360) {
       case 90:
@@ -113,6 +121,7 @@ class PreviewController extends ChangeNotifier {
       _loadedKey = null;
       await player.pause();
       _syncAudio(ms);
+      _syncOverlays(ms, seek: true);
       notifyListeners();
       return;
     }
@@ -134,6 +143,7 @@ class PreviewController extends ChangeNotifier {
       await player.seek(Duration(milliseconds: srcMs));
     }
     _syncAudio(ms);
+    _syncOverlays(ms, seek: true);
     notifyListeners();
   }
 
@@ -150,8 +160,14 @@ class PreviewController extends ChangeNotifier {
     }
     if (ms < c.inMs - 200) return; // posición previa a la carga
     final t = editor.project.clipStart(i) + ((ms - c.inMs) / c.speed).round();
+    if (i < editor.project.clips.length - 1 &&
+        t >= editor.project.clipStart(i + 1)) {
+      _advance();
+      return;
+    }
     editor.playheadMs = t.clamp(0, editor.totalMs).toInt();
     _syncAudio(editor.playheadMs);
+    _syncOverlays(editor.playheadMs);
   }
 
   Future<void> _advance() async {
@@ -198,13 +214,14 @@ class PreviewController extends ChangeNotifier {
         return;
       }
       final local = baseLocal + _imageWatch.elapsedMilliseconds;
-      if (local >= c.durationMs) {
+      if (local >= c.durationMs - editor.project.overlapAfter(i)) {
         _imageTimer?.cancel();
         _advance();
         return;
       }
       editor.playheadMs = editor.project.clipStart(i) + local;
       _syncAudio(editor.playheadMs);
+      _syncOverlays(editor.playheadMs);
     });
   }
 
@@ -214,6 +231,9 @@ class PreviewController extends ChangeNotifier {
     await player.pause();
     for (final a in _audioPlayers.values) {
       await a.pause();
+    }
+    for (final o in _overlayPlayers.values) {
+      await o.player.pause();
     }
     _audioActive.clear();
     notifyListeners();
@@ -233,7 +253,9 @@ class PreviewController extends ChangeNotifier {
 
   void _syncAudio(int ms) {
     for (final a in editor.project.audios) {
-      final active = ms >= a.startMs && ms < a.endMs;
+      final off = editor.project.isMuted('a${a.track}') ||
+          editor.project.isHidden('a${a.track}');
+      final active = !off && ms >= a.startMs && ms < a.endMs;
       final isOn = _audioActive.contains(a.id);
       if (active && _playing) {
         if (!isOn) {
@@ -257,8 +279,58 @@ class PreviewController extends ChangeNotifier {
     }
   }
 
+  void _syncOverlays(int ms, {bool seek = false}) {
+    final prev = Set.of(_overlayActive);
+    final now = <String>{};
+    for (final o in editor.project.overlays) {
+      if (editor.project.isHidden('o${o.track}')) continue;
+      if (ms < o.startMs || ms >= o.endMs) continue;
+      now.add(o.id);
+      if (o.kind != ClipKind.video) continue;
+      final srcMs = o.inMs + (ms - o.startMs);
+      final vol = editor.project.isMuted('o${o.track}')
+          ? 0.0
+          : (o.volume * 100).clamp(0, 130).toDouble();
+      var op = _overlayPlayers[o.id];
+      if (op == null) {
+        final pl = Player();
+        op = _OverlayPlayer(pl, VideoController(pl));
+        _overlayPlayers[o.id] = op;
+        unawaited(() async {
+          await pl.open(Media(o.path, start: Duration(milliseconds: srcMs)),
+              play: _playing);
+          await pl.setVolume(vol);
+        }());
+      } else {
+        unawaited(op.player.setVolume(vol));
+        if (seek) {
+          unawaited(op.player.seek(Duration(milliseconds: srcMs)));
+        } else if (!prev.contains(o.id)) {
+          final pl = op.player;
+          unawaited(() async {
+            await pl.seek(Duration(milliseconds: srcMs));
+            if (_playing) await pl.play();
+          }());
+        } else if (_playing && !op.player.state.playing) {
+          unawaited(op.player.play());
+        }
+      }
+    }
+    for (final id in prev.difference(now)) {
+      unawaited(_overlayPlayers[id]?.player.pause());
+    }
+    final changed = prev.length != now.length || !prev.containsAll(now);
+    _overlayActive
+      ..clear()
+      ..addAll(now);
+    if (changed) notifyListeners();
+  }
+
   @override
   void dispose() {
+    for (final o in _overlayPlayers.values) {
+      o.player.dispose();
+    }
     editor.removeListener(_onEditorChanged);
     _imageTimer?.cancel();
     _posSub?.cancel();
@@ -269,4 +341,10 @@ class PreviewController extends ChangeNotifier {
     player.dispose();
     super.dispose();
   }
+}
+
+class _OverlayPlayer {
+  final Player player;
+  final VideoController video;
+  _OverlayPlayer(this.player, this.video);
 }

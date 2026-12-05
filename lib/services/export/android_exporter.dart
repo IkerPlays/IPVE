@@ -35,6 +35,29 @@ class AndroidExporter implements Exporter {
     if (project.clips.isEmpty) throw ExportFailure('El proyecto no tiene clips.');
     _onProgress = onProgress;
     final (w, h) = settings.dimensions(project);
+    // Media3 no tiene transiciones: se convierten en fundidos a negro a ambos
+    // lados del corte, manteniendo la misma duración total y los mismos tiempos.
+    final clips = project.clips.map((c) => c.copy()).toList();
+    for (var i = 0; i < clips.length - 1; i++) {
+      final ov = project.overlapAfter(i);
+      if (ov <= 0) continue;
+      final half = ov ~/ 2;
+      final a = clips[i];
+      final b = clips[i + 1];
+      a.outMs -= (half * a.speed).round();
+      a.fadeOutMs = half;
+      b.inMs += (ov - half > 0 ? ((ov - half) * b.speed).round() : 0);
+      b.fadeInMs = ov - half;
+    }
+    final audios = project.audios
+        .where((a) => !project.isHidden('a${a.track}') && !project.isMuted('a${a.track}'))
+        .toList();
+    final texts = project.isHidden('text') ? <TextItem>[] : project.texts;
+    if (project.isMuted('v')) {
+      for (final c in clips) {
+        c.volume = 0;
+      }
+    }
     final plan = <String, dynamic>{
       'output': outputPath,
       'width': w,
@@ -43,9 +66,9 @@ class AndroidExporter implements Exporter {
       'hevc': settings.codec == VideoCodec.hevc,
       'bitrate': settings.bitrate(w, h, settings.codec),
       'totalMs': project.totalMs,
-      'clips': project.clips.map((c) => c.toJson()).toList(),
-      'texts': project.texts.map((t) => t.toJson()).toList(),
-      'audios': project.audios.map((a) => a.toJson()).toList(),
+      'clips': clips.map((c) => c.toJson()).toList(),
+      'texts': texts.map((t) => t.toJson()).toList(),
+      'audios': audios.map((a) => a.toJson()).toList(),
     };
     try {
       await nativeChannel.invokeMethod('export', plan);

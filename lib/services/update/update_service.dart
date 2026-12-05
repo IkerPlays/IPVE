@@ -213,9 +213,15 @@ class UpdateService {
   static Future<InstallOutcome> install(
     ReleaseInfo release,
     AppVersion current,
-    void Function(double progress) onProgress,
-  ) async {
+    void Function(double progress) onProgress, {
+    void Function(String stage)? onStage,
+  }) async {
     if (Platform.isAndroid) {
+      // Android 13+: permiso para avisar de que la app se actualizó (la app
+      // no puede reabrirse sola tras instalar; se muestra una notificación).
+      try {
+        await nativeChannel.invokeMethod('requestNotifications');
+      } catch (_) {}
       final file = await download(release.assetUrl, release.assetName, onProgress,
           expectedSize: release.assetSize);
       final isDowngrade = release.build < current.build;
@@ -240,10 +246,13 @@ class UpdateService {
         final setup = await download(
             release.setupUrl!, p.basename(Uri.parse(release.setupUrl!).path), onProgress,
             expectedSize: release.setupSize);
+        onStage?.call('Instalando… IPVE se reabrirá sola');
         await Process.start(
           setup.path,
           const [
             '/VERYSILENT',
+            '/SP-',
+            '/NOCANCEL',
             '/SUPPRESSMSGBOXES',
             '/NORESTART',
             '/CLOSEAPPLICATIONS',
@@ -258,6 +267,7 @@ class UpdateService {
           expectedSize: release.assetSize);
       final script = File(p.join(zip.parent.path, 'ipve_update.ps1'));
       await script.writeAsString(_portableScript);
+      onStage?.call('Aplicando actualización… IPVE se reabrirá sola');
       await Process.start(
         'powershell.exe',
         [

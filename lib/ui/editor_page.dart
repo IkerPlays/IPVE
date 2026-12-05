@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/project.dart';
@@ -7,7 +10,10 @@ import '../services/preview_controller.dart';
 import '../state/editor_state.dart';
 import 'export_dialog.dart';
 import 'preview_panel.dart';
+import '../services/shortcuts.dart';
+import 'shortcuts_page.dart';
 import 'sheets/sheets.dart';
+import 'sheets/sheets_more.dart';
 import 'theme.dart';
 import 'timeline.dart';
 
@@ -29,6 +35,94 @@ class _EditorPageState extends State<EditorPage> {
   void initState() {
     super.initState();
     if (editor.project.clips.isNotEmpty) preview.syncTo(0);
+    ShortcutService.load();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (!Platform.isWindows || e is KeyUpEvent) return KeyEventResult.ignored;
+    // No interferir cuando se escribe en un campo de texto.
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus?.context?.widget is EditableText) return KeyEventResult.ignored;
+    final a = ShortcutService.match(e);
+    if (a == null) return KeyEventResult.ignored;
+    switch (a) {
+      case ShortcutAction.playPause:
+        preview.toggle();
+      case ShortcutAction.split:
+        editor.splitAtPlayhead();
+        preview.syncTo(editor.playheadMs);
+      case ShortcutAction.delete:
+        editor.deleteSelected();
+        preview.syncTo(editor.playheadMs);
+      case ShortcutAction.undo:
+        editor.undo();
+      case ShortcutAction.redo:
+        editor.redo();
+      case ShortcutAction.duplicate:
+        editor.duplicateSelected();
+      case ShortcutAction.addMarker:
+        editor.addMarker();
+      case ShortcutAction.trimStart:
+        editor.trimStartToPlayhead();
+      case ShortcutAction.trimEnd:
+        editor.trimEndToPlayhead();
+      case ShortcutAction.frameBack:
+        preview.seek(editor.playheadMs - editor.frameMs);
+      case ShortcutAction.frameForward:
+        preview.seek(editor.playheadMs + editor.frameMs);
+      case ShortcutAction.secondBack:
+        preview.seek(editor.playheadMs - 1000);
+      case ShortcutAction.secondForward:
+        preview.seek(editor.playheadMs + 1000);
+      case ShortcutAction.toStart:
+        preview.seek(0);
+      case ShortcutAction.toEnd:
+        preview.seek(editor.totalMs);
+      case ShortcutAction.prevMarker:
+        editor.jumpMarker(-1);
+        preview.seek(editor.playheadMs);
+      case ShortcutAction.nextMarker:
+        editor.jumpMarker(1);
+        preview.seek(editor.playheadMs);
+      case ShortcutAction.copyAdjust:
+        editor.copyAdjust();
+      case ShortcutAction.pasteAdjust:
+        editor.pasteAdjust();
+      case ShortcutAction.freeze:
+        editor.freezeFrame();
+      case ShortcutAction.toggleSnap:
+        editor.snapEnabled = !editor.snapEnabled;
+        editor.touch();
+      case ShortcutAction.zoomIn:
+        editor.setZoom(editor.pxPerSecond * 1.25);
+      case ShortcutAction.zoomOut:
+        editor.setZoom(editor.pxPerSecond / 1.25);
+    }
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _addOverlay() async {
+    final res = await FilePicker.pickFiles(
+      dialogTitle: 'Añadir capa (vídeo o foto)',
+      type: FileType.custom,
+      allowedExtensions: [..._videoExt, ...imageExtensions.map((e) => e.substring(1))],
+    );
+    for (final f in res) {
+      if (f.path != null) await editor.addOverlay(f.path!);
+    }
+  }
+
+  Future<void> _replaceClip() async {
+    final res = await FilePicker.pickFiles(
+      dialogTitle: 'Reemplazar clip',
+      type: FileType.custom,
+      allowedExtensions: [..._videoExt, ...imageExtensions.map((e) => e.substring(1))],
+    );
+    final path = res.isEmpty ? null : res.first.path;
+    if (path != null) {
+      await editor.replaceSelectedClip(path);
+      await preview.syncTo(editor.playheadMs);
+    }
   }
 
   @override
@@ -87,7 +181,10 @@ class _EditorPageState extends State<EditorPage> {
     return ListenableBuilder(
       listenable: Listenable.merge([editor, preview]),
       builder: (context, _) {
-        return PopScope(
+        return Focus(
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: PopScope(
           onPopInvokedWithResult: (_, _) => editor.saveNow(),
           child: Scaffold(
             appBar: AppBar(
@@ -104,7 +201,30 @@ class _EditorPageState extends State<EditorPage> {
                     tooltip: 'Rehacer',
                     icon: const Icon(Icons.redo),
                     onPressed: editor.canRedo ? editor.redo : null),
-                const SizedBox(width: 4),
+                PopupMenuButton<String>(
+                  onSelected: (v) {
+                    switch (v) {
+                      case 'history':
+                        showHistorySheet(context, editor);
+                      case 'trash':
+                        showTrashSheet(context, editor);
+                      case 'project':
+                        showProjectSheet(context, editor);
+                      case 'keys':
+                        Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const ShortcutsPage()));
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'project', child: Text('Ajustes del proyecto')),
+                    const PopupMenuItem(value: 'history', child: Text('Historial de cambios')),
+                    PopupMenuItem(
+                        value: 'trash',
+                        child: Text('Papelera (${editor.project.trash.length})')),
+                    if (Platform.isWindows)
+                      const PopupMenuItem(value: 'keys', child: Text('Atajos de teclado')),
+                  ],
+                ),
                 Padding(
                   padding: const EdgeInsets.only(right: 12),
                   child: FilledButton.icon(
@@ -130,16 +250,23 @@ class _EditorPageState extends State<EditorPage> {
                   onAddMedia: _addMedia,
                   onAddAudio: _addAudio,
                   onAddText: _addText,
+                  onAddOverlay: _addOverlay,
+                  onReplace: _replaceClip,
                 ),
                 if (editor.busy) const LinearProgressIndicator(minHeight: 2),
                 SizedBox(
-                  height: 232,
-                  child: Timeline(editor: editor, preview: preview),
+                  height: 250,
+                  child: Timeline(
+                    editor: editor,
+                    preview: preview,
+                    onMarkerTap: (m) => showMarkerDialog(context, editor, m),
+                    onTransitionTap: (i) => showTransitionSheet(context, editor, i),
+                  ),
                 ),
               ],
             ),
           ),
-        );
+        ));
       },
     );
   }
@@ -165,7 +292,7 @@ class _Transport extends StatelessWidget {
           ValueListenableBuilder<int>(
             valueListenable: editor.playhead,
             builder: (_, ms, _) => Text(
-              '${formatMs(ms, fraction: true)} / ${formatMs(editor.totalMs)}',
+              '${formatTimecode(ms, editor.project.fps)} / ${formatTimecode(editor.totalMs, editor.project.fps)}',
               style: const TextStyle(
                   fontFeatures: [FontFeature.tabularFigures()], fontSize: 13),
             ),
@@ -176,8 +303,8 @@ class _Transport extends StatelessWidget {
             width: 140,
             child: Slider(
               min: 15,
-              max: 400,
-              value: editor.pxPerSecond.clamp(15, 400),
+              max: 600,
+              value: editor.pxPerSecond.clamp(15, 600).toDouble(),
               onChanged: editor.setZoom,
             ),
           ),
@@ -202,75 +329,116 @@ class _Toolbar extends StatelessWidget {
   final VoidCallback onAddMedia;
   final VoidCallback onAddAudio;
   final VoidCallback onAddText;
+  final VoidCallback onAddOverlay;
+  final VoidCallback onReplace;
   const _Toolbar({
     required this.editor,
     required this.preview,
     required this.onAddMedia,
     required this.onAddAudio,
     required this.onAddText,
+    required this.onAddOverlay,
+    required this.onReplace,
   });
 
   @override
   Widget build(BuildContext context) {
     final ctx = context;
+    final ed = editor;
     final tools = <_Tool>[
       _Tool(Icons.video_library_outlined, 'Medios', onAddMedia),
+      _Tool(Icons.layers_outlined, 'Capa', onAddOverlay),
       _Tool(Icons.music_note_outlined, 'Audio', onAddAudio),
       _Tool(Icons.title, 'Texto', onAddText),
     ];
-    final sel = editor.selection.type;
+    final sel = ed.selection.type;
+    final locked = ed.selectionLocked;
+
+    void seekSelf() => preview.syncTo(ed.playheadMs);
 
     if (sel == SelectionType.none || sel == SelectionType.clip) {
       tools.add(_Tool(Icons.content_cut, 'Dividir', () {
-        editor.splitAtPlayhead();
-        preview.syncTo(editor.playheadMs);
+        ed.splitAtPlayhead();
+        seekSelf();
       }));
+      tools.add(_Tool(Icons.ac_unit, 'Congelar', ed.freezeFrame));
     }
+    tools.add(_Tool(Icons.flag_outlined, 'Marcador', ed.addMarker));
+
     if (sel == SelectionType.none) {
-      tools.add(_Tool(Icons.aspect_ratio, 'Formato',
-          () => showAspectSheet(ctx, editor)));
+      tools.add(_Tool(Icons.tune, 'Proyecto', () => showProjectSheet(ctx, ed)));
+      tools.add(_Tool(ed.multiMode ? Icons.check_box : Icons.select_all, 'Varios',
+          () => ed.setMultiMode(!ed.multiMode)));
+      if (ed.adjustClipboard != null && ed.multi.isNotEmpty) {
+        tools.add(_Tool(Icons.paste, 'Pegar ajustes', ed.pasteAdjust));
+      }
     }
-    if (sel == SelectionType.clip) {
-      final c = editor.selectedClip!;
-      tools.addAll([
-        _Tool(Icons.speed, 'Velocidad', () => showSpeedSheet(ctx, editor)),
-        if (c.kind == ClipKind.video)
-          _Tool(Icons.volume_up_outlined, 'Volumen', () => showClipVolumeSheet(ctx, editor)),
-        _Tool(Icons.tune, 'Ajustes', () => showAdjustSheet(ctx, editor)),
-        _Tool(Icons.auto_awesome, 'Filtros', () => showFilterSheet(ctx, editor)),
-        _Tool(Icons.rotate_right, 'Rotar',
-            () => editor.editClip((c) => c.rotation = (c.rotation + 90) % 360)),
-        _Tool(Icons.flip, 'Espejo H', () => editor.editClip((c) => c.flipH = !c.flipH)),
-        _Tool(Icons.flip_camera_android, 'Espejo V',
-            () => editor.editClip((c) => c.flipV = !c.flipV)),
-        _Tool(c.fill ? Icons.fit_screen : Icons.crop_free,
-            c.fill ? 'Ajustar' : 'Rellenar', () => editor.editClip((c) => c.fill = !c.fill)),
-        _Tool(Icons.gradient, 'Fundidos', () => showFadeSheet(ctx, editor)),
-        _Tool(Icons.arrow_back, 'Mover ◀', () => editor.moveSelectedClip(-1)),
-        _Tool(Icons.arrow_forward, 'Mover ▶', () => editor.moveSelectedClip(1)),
-      ]);
-    }
-    if (sel == SelectionType.text) {
-      tools.addAll([
-        _Tool(Icons.edit, 'Editar', () async {
-          final t = editor.selectedText!;
-          final s = await askText(ctx, title: 'Editar texto', initial: t.text);
-          if (s != null && s.trim().isNotEmpty) editor.editText((t) => t.text = s);
-        }),
-        _Tool(Icons.palette_outlined, 'Estilo', () => showTextStyleSheet(ctx, editor)),
-      ]);
-    }
-    if (sel == SelectionType.audio) {
-      tools.add(_Tool(Icons.volume_up_outlined, 'Volumen', () => showAudioVolumeSheet(ctx, editor)));
-    }
-    if (sel != SelectionType.none) {
-      tools.addAll([
-        _Tool(Icons.copy, 'Duplicar', editor.duplicateSelected),
-        _Tool(Icons.delete_outline, 'Eliminar', () {
-          editor.deleteSelected();
-          preview.syncTo(editor.playheadMs);
-        }, danger: true),
-      ]);
+
+    if (locked) {
+      tools.add(const _Tool(Icons.lock, 'Pista bloqueada', null));
+    } else {
+      if (sel == SelectionType.clip) {
+        final c = ed.selectedClip!;
+        final i = ed.project.clips.indexWhere((e) => e.id == c.id);
+        tools.addAll([
+          _Tool(ed.multiMode ? Icons.check_box : Icons.select_all, 'Varios',
+              () => ed.setMultiMode(!ed.multiMode)),
+          _Tool(Icons.speed, 'Velocidad', () => showSpeedSheet(ctx, ed)),
+          if (c.kind == ClipKind.video)
+            _Tool(Icons.volume_up_outlined, 'Volumen', () => showClipVolumeSheet(ctx, ed)),
+          _Tool(Icons.tune, 'Ajustes', () => showAdjustSheet(ctx, ed)),
+          _Tool(Icons.auto_awesome, 'Filtros', () => showFilterSheet(ctx, ed)),
+          if (i < ed.project.clips.length - 1)
+            _Tool(Icons.swap_horiz, 'Transición', () => showTransitionSheet(ctx, ed, i)),
+          _Tool(Icons.rotate_right, 'Rotar',
+              () => ed.editClip((c) => c.rotation = (c.rotation + 90) % 360)),
+          _Tool(Icons.flip, 'Espejo H', () => ed.editClip((c) => c.flipH = !c.flipH)),
+          _Tool(Icons.flip_camera_android, 'Espejo V',
+              () => ed.editClip((c) => c.flipV = !c.flipV)),
+          _Tool(c.fill ? Icons.fit_screen : Icons.crop_free,
+              c.fill ? 'Ajustar' : 'Rellenar', () => ed.editClip((c) => c.fill = !c.fill)),
+          _Tool(Icons.gradient, 'Fundidos', () => showFadeSheet(ctx, ed)),
+          if (c.kind == ClipKind.video)
+            _Tool(Icons.swipe, 'Slip', () => showSlipSheet(ctx, ed)),
+          if (i < ed.project.clips.length - 1)
+            _Tool(Icons.compare_arrows, 'Roll', () => showRollSheet(ctx, ed)),
+          _Tool(Icons.copy_all, 'Copiar ajustes', ed.copyAdjust),
+          if (ed.adjustClipboard != null)
+            _Tool(Icons.paste, 'Pegar ajustes', ed.pasteAdjust),
+          _Tool(Icons.find_replace, 'Reemplazar', onReplace),
+          _Tool(Icons.arrow_back, 'Mover ◀', () => ed.moveSelectedClip(-1)),
+          _Tool(Icons.arrow_forward, 'Mover ▶', () => ed.moveSelectedClip(1)),
+        ]);
+      }
+      if (sel == SelectionType.text) {
+        tools.addAll([
+          _Tool(Icons.edit, 'Editar', () async {
+            final t = ed.selectedText!;
+            final s = await askText(ctx, title: 'Editar texto', initial: t.text);
+            if (s != null && s.trim().isNotEmpty) ed.editText((t) => t.text = s);
+          }),
+          _Tool(Icons.palette_outlined, 'Estilo', () => showTextStyleSheet(ctx, ed)),
+        ]);
+      }
+      if (sel == SelectionType.audio) {
+        tools.add(_Tool(Icons.volume_up_outlined, 'Volumen', () => showAudioVolumeSheet(ctx, ed)));
+      }
+      if (sel == SelectionType.overlay) {
+        tools.add(_Tool(Icons.open_with, 'Posición', () => showOverlaySheet(ctx, ed)));
+      }
+      if (sel != SelectionType.none) {
+        tools.addAll([
+          if (sel != SelectionType.clip || ed.selectedClip != null) ...[
+            _Tool(Icons.vertical_align_top, 'Inicio aquí', ed.trimStartToPlayhead),
+            _Tool(Icons.vertical_align_bottom, 'Fin aquí', ed.trimEndToPlayhead),
+          ],
+          _Tool(Icons.copy, 'Duplicar', ed.duplicateSelected),
+          _Tool(Icons.delete_outline, 'Eliminar', () {
+            ed.deleteSelected();
+            seekSelf();
+          }, danger: true),
+        ]);
+      }
     }
 
     return SizedBox(

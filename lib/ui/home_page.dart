@@ -20,6 +20,7 @@ class _HomePageState extends State<HomePage> {
   List<Project>? _projects;
   AppVersion? _version;
   ReleaseInfo? _update;
+  String? _tag;
 
   @override
   void initState() {
@@ -111,6 +112,35 @@ class _HomePageState extends State<HomePage> {
     _load();
   }
 
+  Future<void> _editTags(Project p) async {
+    final ctl = TextEditingController(text: p.tags.join(', '));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Etiquetas / carpeta'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          decoration: const InputDecoration(
+              hintText: 'viajes, youtube, cliente-x', helperText: 'Separadas por comas'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    p.tags = ctl.text
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet()
+        .toList();
+    await ProjectStore.save(p);
+    _load();
+  }
+
   Future<void> _delete(Project p) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -135,7 +165,11 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final projects = _projects;
+    final all = _projects;
+    final tags = {for (final p in all ?? <Project>[]) ...p.tags}.toList()..sort();
+    final projects = all == null
+        ? null
+        : (_tag == null ? all : all.where((p) => p.tags.contains(_tag)).toList());
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
@@ -190,6 +224,31 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
+          if (tags.isNotEmpty)
+            SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                        label: const Text('Todos'),
+                        selected: _tag == null,
+                        onSelected: (_) => setState(() => _tag = null)),
+                  ),
+                  for (final t in tags)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                          label: Text(t),
+                          selected: _tag == t,
+                          onSelected: (_) => setState(() => _tag = _tag == t ? null : t)),
+                    ),
+                ],
+              ),
+            ),
           Expanded(
             child: projects == null
                 ? const Center(child: CircularProgressIndicator())
@@ -214,6 +273,7 @@ class _HomePageState extends State<HomePage> {
                           project: projects[i],
                           onTap: () => _open(projects[i]),
                           onDelete: () => _delete(projects[i]),
+                          onTags: () => _editTags(projects[i]),
                         ),
                       ),
           ),
@@ -227,8 +287,12 @@ class _ProjectCard extends StatelessWidget {
   final Project project;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final VoidCallback onTags;
   const _ProjectCard(
-      {required this.project, required this.onTap, required this.onDelete});
+      {required this.project,
+      required this.onTap,
+      required this.onDelete,
+      required this.onTags});
 
   @override
   Widget build(BuildContext context) {
@@ -264,15 +328,22 @@ class _ProjectCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w600)),
                         Text(
-                            '${formatMs(project.totalMs)} · ${project.aspectW}:${project.aspectH}',
+                            '${formatMs(project.totalMs)} · ${project.aspectW}:${project.aspectH}'
+                            '${project.tags.isEmpty ? '' : ' · ${project.tags.join(', ')}'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                                 fontSize: 12, color: Colors.white54)),
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 20),
-                    onPressed: onDelete,
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert, size: 20),
+                    onSelected: (v) => v == 'tags' ? onTags() : onDelete(),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'tags', child: Text('Etiquetas / carpeta')),
+                      PopupMenuItem(value: 'del', child: Text('Eliminar')),
+                    ],
                   ),
                 ],
               ),

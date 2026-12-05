@@ -66,7 +66,33 @@ void main() {
       ..adjust = Adjustments(preset: FilterPreset.vintage);
     final c3 = mk(img, ClipKind.image, 0, 0, 2000)..speed = 1;
 
+    c1.transition = 'fade';
+    c1.transitionMs = 500;
+    c2.transition = 'slideleft';
+    c2.transitionMs = 400;
     final project = Project(name: 't', clips: [c1, c2, c3]);
+    project.overlays.add(OverlayItem(
+        path: a,
+        name: 'pip',
+        kind: ClipKind.video,
+        sourceDurationMs: 4000,
+        hasAudio: true,
+        startMs: 800,
+        inMs: 0,
+        outMs: 2500,
+        opacity: 0.8));
+    project.overlays.add(OverlayItem(
+        path: img,
+        name: 'logo',
+        kind: ClipKind.image,
+        sourceDurationMs: 0,
+        hasAudio: false,
+        startMs: 0,
+        inMs: 0,
+        outMs: 3000,
+        x: 0.2,
+        y: 0.8,
+        track: 1));
     project.texts.add(TextItem(
         text: "Hola: 'mundo'\n100% ñandú",
         startMs: 500,
@@ -103,6 +129,8 @@ void main() {
     ]);
     final j = jsonDecode(probe.stdout as String) as Map<String, dynamic>;
     final dur = double.parse(j['format']['duration'] as String);
+    // 3000/1.5=2000 + 3000 + 2000 - 500 - 400 de solape
+    expect(project.totalMs, 2000 + 3000 + 2000 - 500 - 400);
     expect(dur, closeTo(project.totalMs / 1000, 0.25));
     final streams = (j['streams'] as List).cast<Map>();
     final v = streams.firstWhere((s) => s['codec_type'] == 'video');

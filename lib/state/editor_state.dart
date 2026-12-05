@@ -8,7 +8,7 @@ import '../models/project.dart';
 import '../services/media_tools.dart';
 import '../services/project_store.dart';
 
-enum SelectionType { none, clip, text, audio }
+enum SelectionType { none, clip, text, audio, overlay }
 
 class Selection {
   final SelectionType type;
@@ -17,29 +17,47 @@ class Selection {
   static const none = Selection(SelectionType.none, null);
 }
 
-/// Estado del editor: proyecto, selección, cabezal y deshacer/rehacer.
+class _Snap {
+  final String json;
+  final String label;
+  _Snap(this.json, this.label);
+}
+
+/// Estado del editor: proyecto, selección, cabezal e historial.
 class EditorState extends ChangeNotifier {
   EditorState(this.project) {
-    _history.add(project.encode());
+    _history.add(_Snap(project.encode(), 'Proyecto abierto'));
     _historyIndex = 0;
   }
 
   Project project;
   Selection selection = Selection.none;
+
+  /// Selección múltiple de clips de la pista principal.
+  bool multiMode = false;
+  final Set<String> multi = {};
+
   /// El cabezal se notifica aparte para no reconstruir todo el editor a 60 Hz.
   final ValueNotifier<int> playhead = ValueNotifier<int>(0);
   int get playheadMs => playhead.value;
   set playheadMs(int v) => playhead.value = v;
-  double pxPerSecond = 80; // zoom de la línea de tiempo
-  bool busy = false;
 
-  final List<String> _history = [];
+  double pxPerSecond = 80;
+  bool busy = false;
+  bool snapEnabled = true;
+
+  /// Ajustes copiados (copiar/pegar ajustes entre clips).
+  Map<String, dynamic>? adjustClipboard;
+
+  final List<_Snap> _history = [];
   int _historyIndex = 0;
   Timer? _saveTimer;
 
   bool get canUndo => _historyIndex > 0;
   bool get canRedo => _historyIndex < _history.length - 1;
   int get totalMs => project.totalMs;
+  int get historyIndex => _historyIndex;
+  List<String> get historyLabels => _history.map((e) => e.label).toList();
 
   MediaClip? get selectedClip => selection.type == SelectionType.clip
       ? project.clips.where((c) => c.id == selection.id).firstOrNull
@@ -50,53 +68,74 @@ class EditorState extends ChangeNotifier {
   AudioItem? get selectedAudio => selection.type == SelectionType.audio
       ? project.audios.where((c) => c.id == selection.id).firstOrNull
       : null;
+  OverlayItem? get selectedOverlay => selection.type == SelectionType.overlay
+      ? project.overlays.where((c) => c.id == selection.id).firstOrNull
+      : null;
 
-  /// Índice del clip bajo el cabezal.
-  int clipIndexAt(int ms) {
-    var t = 0;
-    for (var i = 0; i < project.clips.length; i++) {
-      t += project.clips[i].durationMs;
-      if (ms < t) return i;
+  /// Id de pista de la selección actual (para bloqueos).
+  String? get selectedTrack {
+    switch (selection.type) {
+      case SelectionType.clip:
+        return 'v';
+      case SelectionType.text:
+        return 'text';
+      case SelectionType.audio:
+        final a = selectedAudio;
+        return a == null ? null : 'a${a.track}';
+      case SelectionType.overlay:
+        final o = selectedOverlay;
+        return o == null ? null : 'o${o.track}';
+      case SelectionType.none:
+        return null;
     }
-    return project.clips.isEmpty ? -1 : project.clips.length - 1;
+  }
+
+  bool get selectionLocked {
+    final t = selectedTrack;
+    return t != null && project.isLocked(t);
+  }
+
+  /// Índice del clip que se ve en [ms] (los solapes de transición se cortan
+  /// por la mitad en la vista previa).
+  int clipIndexAt(int ms) {
+    final n = project.clips.length;
+    for (var i = 0; i < n - 1; i++) {
+      if (ms < project.clipStart(i + 1)) return i;
+    }
+    return n == 0 ? -1 : n - 1;
   }
 
   // ---- Historial -----------------------------------------------------------
 
   /// Llamar después de cada modificación del proyecto.
-  void commit({bool notify = true}) {
+  void commit({String label = 'Cambio', bool notify = true}) {
     final snap = project.encode();
-    if (snap == _history[_historyIndex]) {
+    if (snap == _history[_historyIndex].json) {
       if (notify) notifyListeners();
       return;
     }
     _history.removeRange(_historyIndex + 1, _history.length);
-    _history.add(snap);
-    if (_history.length > 100) _history.removeAt(0);
+    _history.add(_Snap(snap, label));
+    if (_history.length > 200) _history.removeAt(0);
     _historyIndex = _history.length - 1;
     _scheduleSave();
     if (notify) notifyListeners();
   }
 
-  void undo() {
-    if (!canUndo) return;
-    _historyIndex--;
-    _restore();
-  }
+  void undo() => jumpToHistory(_historyIndex - 1);
+  void redo() => jumpToHistory(_historyIndex + 1);
 
-  void redo() {
-    if (!canRedo) return;
-    _historyIndex++;
-    _restore();
-  }
-
-  void _restore() {
-    project = Project.decode(_history[_historyIndex]);
-    playheadMs = playheadMs.clamp(0, math.max(0, totalMs));
+  void jumpToHistory(int i) {
+    if (i < 0 || i >= _history.length) return;
+    _historyIndex = i;
+    project = Project.decode(_history[_historyIndex].json);
+    playheadMs = playheadMs.clamp(0, math.max(0, totalMs)).toInt();
+    multi.clear();
     if (selection.id != null &&
         selectedClip == null &&
         selectedText == null &&
-        selectedAudio == null) {
+        selectedAudio == null &&
+        selectedOverlay == null) {
       selection = Selection.none;
     }
     _scheduleSave();
@@ -124,22 +163,83 @@ class EditorState extends ChangeNotifier {
   // ---- Cabezal / selección -------------------------------------------------
 
   void seek(int ms) {
-    playheadMs = ms.clamp(0, math.max(0, totalMs));
+    playheadMs = ms.clamp(0, math.max(0, totalMs)).toInt();
   }
 
+  int get frameMs => (1000 / project.fps).round();
+
+  void stepFrames(int n) => seek(playheadMs + n * frameMs);
+
   void select(SelectionType type, String? id) {
+    if (multiMode && type == SelectionType.clip && id != null) {
+      if (!multi.remove(id)) multi.add(id);
+      selection = Selection(type, id);
+      notifyListeners();
+      return;
+    }
+    multi.clear();
     selection = Selection(type, id);
     notifyListeners();
   }
 
-  void clearSelection() => select(SelectionType.none, null);
+  void clearSelection() {
+    multi.clear();
+    select(SelectionType.none, null);
+  }
 
-  void setZoom(double v) {
-    pxPerSecond = v.clamp(15, 400);
+  void setMultiMode(bool v) {
+    multiMode = v;
+    multi.clear();
+    if (v && selection.type == SelectionType.clip && selection.id != null) {
+      multi.add(selection.id!);
+    }
     notifyListeners();
   }
 
-  // ---- Medios --------------------------------------------------------------
+  void setZoom(double v) {
+    pxPerSecond = v.clamp(15, 600).toDouble();
+    notifyListeners();
+  }
+
+  // ---- Imán (snap) -----------------------------------------------------------
+
+  /// Ajusta [ms] al punto de enganche más cercano (cortes, cabezal, marcadores,
+  /// bordes de otros elementos) si está a menos de 8 px.
+  int snap(int ms, {String? excludeId}) {
+    if (!snapEnabled) return ms;
+    final pts = <int>{0, playheadMs};
+    for (var i = 0; i < project.clips.length; i++) {
+      final s = project.clipStart(i);
+      pts
+        ..add(s)
+        ..add(s + project.clips[i].durationMs);
+    }
+    for (final m in project.markers) {
+      pts.add(m.ms);
+    }
+    for (final t in project.texts) {
+      if (t.id != excludeId) pts..add(t.startMs)..add(t.endMs);
+    }
+    for (final a in project.audios) {
+      if (a.id != excludeId) pts..add(a.startMs)..add(a.endMs);
+    }
+    for (final o in project.overlays) {
+      if (o.id != excludeId) pts..add(o.startMs)..add(o.endMs);
+    }
+    final threshold = 8 / (pxPerSecond / 1000);
+    int? best;
+    var bestD = threshold;
+    for (final x in pts) {
+      final d = (x - ms).abs().toDouble();
+      if (d <= bestD) {
+        bestD = d;
+        best = x;
+      }
+    }
+    return best ?? ms;
+  }
+
+  // ---- Importar medios --------------------------------------------------------
 
   Future<void> addMedia(List<String> paths) async {
     busy = true;
@@ -156,7 +256,7 @@ class EditorState extends ChangeNotifier {
           final thumb = await MediaTools.thumbnail(
               path, p.join(thumbs.path, '$id.jpg'),
               atMs: isImg ? 0 : math.min(500, dur ~/ 2));
-          project.clips.add(MediaClip(
+          final clip = MediaClip(
             id: id,
             path: path,
             name: p.basename(path),
@@ -168,22 +268,55 @@ class EditorState extends ChangeNotifier {
             inMs: 0,
             outMs: dur,
             thumbPath: thumb,
-          ));
+          );
+          project.clips.add(clip);
+          if (!isImg) unawaited(_buildStrip(clip, thumbs.path));
         } catch (e) {
           debugPrint('No se pudo importar $path: $e');
         }
       }
-      commit(notify: false);
+      commit(label: 'Importar medios', notify: false);
     } finally {
       busy = false;
       notifyListeners();
     }
   }
 
+  Future<void> _buildStrip(MediaClip c, String dir) async {
+    final count = (c.sourceDurationMs / 2000).round().clamp(4, 12).toInt();
+    final r = await MediaTools.strip(c.path, dir, c.id, c.sourceDurationMs, count);
+    if (r.isEmpty) return;
+    c.strip = r;
+    // Se guarda en el JSON actual sin crear un paso de historial.
+    _history[_historyIndex] = _Snap(project.encode(), _history[_historyIndex].label);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Busca la primera pista cuyo hueco permita [start, end).
+  int _freeAudioTrack(int start, int end) {
+    for (var t = 0; t < 99; t++) {
+      final clash = project.audios
+          .any((a) => a.track == t && a.startMs < end && a.endMs > start);
+      if (!clash) return t;
+    }
+    return 0;
+  }
+
+  int _freeOverlayTrack(int start, int end) {
+    for (var t = 0; t < 99; t++) {
+      final clash = project.overlays
+          .any((a) => a.track == t && a.startMs < end && a.endMs > start);
+      if (!clash) return t;
+    }
+    return 0;
+  }
+
   Future<void> addAudio(String path) async {
     try {
       final info = await MediaTools.probe(path);
       if (info.durationMs <= 0) return;
+      final track = _freeAudioTrack(playheadMs, playheadMs + info.durationMs);
       final a = AudioItem(
         path: path,
         name: p.basename(path),
@@ -191,31 +324,74 @@ class EditorState extends ChangeNotifier {
         startMs: playheadMs,
         inMs: 0,
         outMs: info.durationMs,
+        track: track,
       );
       project.audios.add(a);
       selection = Selection(SelectionType.audio, a.id);
-      commit();
+      commit(label: 'Añadir audio');
+      unawaited(_buildWave(a));
     } catch (e) {
       debugPrint('No se pudo importar audio: $e');
     }
   }
 
+  Future<void> _buildWave(AudioItem a) async {
+    final thumbs = await ProjectStore.thumbsDir();
+    final w = await MediaTools.waveform(a.path, p.join(thumbs.path, '${a.id}_wave.png'));
+    if (w == null) return;
+    a.wavePath = w;
+    _history[_historyIndex] = _Snap(project.encode(), _history[_historyIndex].label);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  Future<void> addOverlay(String path) async {
+    try {
+      final info = await MediaTools.probe(path);
+      final isImg = info.isImage;
+      final dur = isImg ? 4000 : info.durationMs;
+      if (dur <= 0) return;
+      final thumbs = await ProjectStore.thumbsDir();
+      final id = newId();
+      final thumb = await MediaTools.thumbnail(path, p.join(thumbs.path, '$id.jpg'),
+          atMs: isImg ? 0 : math.min(500, dur ~/ 2));
+      final o = OverlayItem(
+        id: id,
+        path: path,
+        name: p.basename(path),
+        kind: isImg ? ClipKind.image : ClipKind.video,
+        sourceDurationMs: isImg ? 0 : info.durationMs,
+        hasAudio: info.hasAudio,
+        startMs: playheadMs,
+        inMs: 0,
+        outMs: dur,
+        track: _freeOverlayTrack(playheadMs, playheadMs + dur),
+        thumbPath: thumb,
+      );
+      project.overlays.add(o);
+      selection = Selection(SelectionType.overlay, o.id);
+      commit(label: 'Añadir capa');
+    } catch (e) {
+      debugPrint('No se pudo importar capa: $e');
+    }
+  }
+
   void addText(String text) {
     final start = playheadMs;
-    final end = math.min(start + 3000, math.max(totalMs, start + 1000));
+    final end = math.min(start + 3000, math.max(totalMs, start + 1000)).toInt();
     final t = TextItem(text: text, startMs: start, endMs: end);
     project.texts.add(t);
     selection = Selection(SelectionType.text, t.id);
-    commit();
+    commit(label: 'Añadir texto');
   }
 
-  // ---- Edición de clips ------------------------------------------------------
+  // ---- Edición de clips --------------------------------------------------------
 
   void splitAtPlayhead() {
     final i = clipIndexAt(playheadMs);
-    if (i < 0) return;
+    if (i < 0 || project.isLocked('v')) return;
     final c = project.clips[i];
-    final local = playheadMs - project.clipStart(i); // ms en la línea de tiempo
+    final local = playheadMs - project.clipStart(i);
     if (local < 100 || c.durationMs - local < 100) return;
     final cut = c.inMs + (local * c.speed).round();
     final right = c.copy(newIdentity: true)
@@ -223,34 +399,317 @@ class EditorState extends ChangeNotifier {
       ..fadeInMs = 0;
     c
       ..outMs = cut
-      ..fadeOutMs = 0;
+      ..fadeOutMs = 0
+      ..transition = 'none';
     project.clips.insert(i + 1, right);
     selection = Selection(SelectionType.clip, right.id);
-    commit();
+    commit(label: 'Dividir clip');
   }
 
-  void deleteSelected() {
+  /// Congela el fotograma bajo el cabezal como foto de 2 s insertada en el corte.
+  Future<void> freezeFrame() async {
+    final i = clipIndexAt(playheadMs);
+    if (i < 0 || project.isLocked('v')) return;
+    final c = project.clips[i];
+    if (c.kind != ClipKind.video) return;
+    final local = playheadMs - project.clipStart(i);
+    final srcMs = (c.inMs + local * c.speed).round();
+    final thumbs = await ProjectStore.thumbsDir();
+    final id = newId();
+    final out = await MediaTools.thumbnail(c.path, p.join(thumbs.path, 'freeze_$id.png'),
+        atMs: srcMs, maxHeight: 0);
+    if (out == null) return;
+    var insertAt = i + 1;
+    if (local >= 100 && c.durationMs - local >= 100) {
+      final right = c.copy(newIdentity: true)..inMs = srcMs;
+      c
+        ..outMs = srcMs
+        ..transition = 'none';
+      project.clips.insert(i + 1, right);
+    } else if (local < 100) {
+      insertAt = i;
+    }
+    final img = MediaClip(
+      id: id,
+      path: out,
+      name: 'Fotograma congelado',
+      kind: ClipKind.image,
+      sourceDurationMs: 0,
+      width: c.width,
+      height: c.height,
+      hasAudio: false,
+      inMs: 0,
+      outMs: 2000,
+      rotation: c.rotation,
+      flipH: c.flipH,
+      flipV: c.flipV,
+      fill: c.fill,
+      adjust: c.adjust.copy(),
+      thumbPath: out,
+    );
+    project.clips.insert(insertAt, img);
+    selection = Selection(SelectionType.clip, img.id);
+    commit(label: 'Congelar fotograma');
+  }
+
+  Future<void> replaceSelectedClip(String path) async {
+    final c = selectedClip;
+    if (c == null || project.isLocked('v')) return;
+    final info = await MediaTools.probe(path);
+    final isImg = info.isImage;
+    final keep = c.outMs - c.inMs;
+    final thumbs = await ProjectStore.thumbsDir();
+    final thumb = await MediaTools.thumbnail(path, p.join(thumbs.path, '${c.id}_r.jpg'),
+        atMs: isImg ? 0 : math.min(500, info.durationMs ~/ 2));
+    c
+      ..path = path
+      ..name = p.basename(path)
+      ..kind = isImg ? ClipKind.image : ClipKind.video
+      ..sourceDurationMs = isImg ? 0 : info.durationMs
+      ..width = info.width
+      ..height = info.height
+      ..hasAudio = info.hasAudio
+      ..inMs = 0
+      ..outMs = isImg ? keep : math.min(keep, info.durationMs)
+      ..thumbPath = thumb
+      ..strip = [];
+    commit(label: 'Reemplazar clip');
+    if (!isImg) unawaited(_buildStrip(c, thumbs.path));
+  }
+
+  void copyAdjust() {
+    final c = selectedClip;
+    if (c == null) return;
+    adjustClipboard = {
+      'adjust': c.adjust.toJson(),
+      'rotation': c.rotation,
+      'flipH': c.flipH,
+      'flipV': c.flipV,
+      'fill': c.fill,
+      'volume': c.volume,
+      'fadeInMs': c.fadeInMs,
+      'fadeOutMs': c.fadeOutMs,
+    };
+    notifyListeners();
+  }
+
+  void pasteAdjust() {
+    final b = adjustClipboard;
+    if (b == null || project.isLocked('v')) return;
+    final targets = multi.isNotEmpty
+        ? project.clips.where((c) => multi.contains(c.id)).toList()
+        : [if (selectedClip != null) selectedClip!];
+    for (final c in targets) {
+      c
+        ..adjust = Adjustments.fromJson(Map<String, dynamic>.from(b['adjust']))
+        ..rotation = b['rotation']
+        ..flipH = b['flipH']
+        ..flipV = b['flipV']
+        ..fill = b['fill']
+        ..volume = (b['volume'] as num).toDouble()
+        ..fadeInMs = b['fadeInMs']
+        ..fadeOutMs = b['fadeOutMs'];
+    }
+    commit(label: 'Pegar ajustes');
+  }
+
+  // ---- Recorte I/O, deslizar y ajustar corte ----------------------------------------
+
+  /// Recorta el inicio del elemento seleccionado hasta el cabezal (tecla I).
+  void trimStartToPlayhead() {
+    if (selectionLocked) return;
+    final ms = playheadMs;
     switch (selection.type) {
       case SelectionType.clip:
-        project.clips.removeWhere((c) => c.id == selection.id);
+        final c = selectedClip;
+        final i = project.clips.indexWhere((e) => e.id == selection.id);
+        if (c == null || i < 0) return;
+        final local = ms - project.clipStart(i);
+        if (local <= 0 || local >= c.durationMs - 100) return;
+        trimClip(c, inMs: c.inMs + (local * c.speed).round(), commitNow: true);
       case SelectionType.text:
-        project.texts.removeWhere((c) => c.id == selection.id);
+        final t = selectedText;
+        if (t == null || ms >= t.endMs - 100) return;
+        t.startMs = ms;
+        commit(label: 'Recortar texto');
       case SelectionType.audio:
-        project.audios.removeWhere((c) => c.id == selection.id);
+        final a = selectedAudio;
+        if (a == null || ms <= a.startMs || ms >= a.endMs - 100) return;
+        a
+          ..inMs += ms - a.startMs
+          ..startMs = ms;
+        commit(label: 'Recortar audio');
+      case SelectionType.overlay:
+        final o = selectedOverlay;
+        if (o == null || ms <= o.startMs || ms >= o.endMs - 100) return;
+        o
+          ..inMs += ms - o.startMs
+          ..startMs = ms;
+        commit(label: 'Recortar capa');
       case SelectionType.none:
         return;
     }
+  }
+
+  /// Recorta el final del elemento seleccionado hasta el cabezal (tecla O).
+  void trimEndToPlayhead() {
+    if (selectionLocked) return;
+    final ms = playheadMs;
+    switch (selection.type) {
+      case SelectionType.clip:
+        final c = selectedClip;
+        final i = project.clips.indexWhere((e) => e.id == selection.id);
+        if (c == null || i < 0) return;
+        final local = ms - project.clipStart(i);
+        if (local <= 100 || local >= c.durationMs) return;
+        trimClip(c, outMs: c.inMs + (local * c.speed).round(), commitNow: true);
+      case SelectionType.text:
+        final t = selectedText;
+        if (t == null || ms <= t.startMs + 100) return;
+        t.endMs = ms;
+        commit(label: 'Recortar texto');
+      case SelectionType.audio:
+        final a = selectedAudio;
+        if (a == null || ms <= a.startMs + 100 || ms >= a.endMs) return;
+        a.outMs = a.inMs + (ms - a.startMs);
+        commit(label: 'Recortar audio');
+      case SelectionType.overlay:
+        final o = selectedOverlay;
+        if (o == null || ms <= o.startMs + 100 || ms >= o.endMs) return;
+        o.outMs = o.inMs + (ms - o.startMs);
+        commit(label: 'Recortar capa');
+      case SelectionType.none:
+        return;
+    }
+  }
+
+  /// Slip: desplaza el contenido dentro del clip sin cambiar su duración.
+  void slipSelected(int deltaSrcMs, {bool commitNow = true}) {
+    final c = selectedClip;
+    if (c == null || c.kind == ClipKind.image || project.isLocked('v')) return;
+    final len = c.outMs - c.inMs;
+    final newIn = (c.inMs + deltaSrcMs).clamp(0, c.sourceDurationMs - len).toInt();
+    c
+      ..inMs = newIn
+      ..outMs = newIn + len;
+    if (commitNow) {
+      commit(label: 'Deslizar contenido (slip)');
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Roll: mueve el corte entre el clip seleccionado y el siguiente.
+  void rollWithNext(int deltaSrcMs, {bool commitNow = true}) {
+    final i = project.clips.indexWhere((e) => e.id == selection.id);
+    if (i < 0 || i >= project.clips.length - 1 || project.isLocked('v')) return;
+    final a = project.clips[i];
+    final b = project.clips[i + 1];
+    if (a.kind == ClipKind.image || b.kind == ClipKind.image) return;
+    final maxFwd = math.min(a.sourceDurationMs - a.outMs, b.outMs - b.inMs - 100);
+    final maxBack = math.min(a.outMs - a.inMs - 100, b.inMs);
+    final d = deltaSrcMs.clamp(-maxBack, maxFwd).toInt();
+    a.outMs += d;
+    b.inMs += d;
+    if (commitNow) {
+      commit(label: 'Ajustar corte (roll)');
+    } else {
+      notifyListeners();
+    }
+  }
+
+  // ---- Borrar / duplicar / mover ----------------------------------------------------
+
+  void _toTrash(String type, Map<String, dynamic> data) {
+    project.trash.insert(0, TrashEntry(type, data));
+    if (project.trash.length > 60) project.trash.removeLast();
+  }
+
+  void deleteSelected() {
+    if (selectionLocked) return;
+    switch (selection.type) {
+      case SelectionType.clip:
+        final ids = multi.isNotEmpty ? Set.of(multi) : {selection.id!};
+        // Con ripple se desplazan los demás elementos tras cada clip borrado.
+        final spans = <(int, int)>[];
+        for (var i = 0; i < project.clips.length; i++) {
+          if (ids.contains(project.clips[i].id)) {
+            final s = project.clipStart(i);
+            spans.add((s, project.clips[i].durationMs - project.overlapAfter(i)));
+          }
+        }
+        for (final c in project.clips.where((c) => ids.contains(c.id))) {
+          _toTrash('clip', c.toJson());
+        }
+        project.clips.removeWhere((c) => ids.contains(c.id));
+        if (project.ripple) {
+          for (final (start, len) in spans.reversed) {
+            final end = start + len;
+            int shift(int v) => v >= end ? v - len : (v > start ? start : v);
+            for (final t in project.texts) {
+              final d = t.endMs - t.startMs;
+              t.startMs = shift(t.startMs);
+              t.endMs = t.startMs + d;
+            }
+            for (final a in project.audios) {
+              a.startMs = shift(a.startMs);
+            }
+            for (final o in project.overlays) {
+              o.startMs = shift(o.startMs);
+            }
+            for (final m in project.markers) {
+              m.ms = shift(m.ms);
+            }
+          }
+        }
+      case SelectionType.text:
+        final t = selectedText;
+        if (t != null) _toTrash('text', t.toJson());
+        project.texts.removeWhere((c) => c.id == selection.id);
+      case SelectionType.audio:
+        final a = selectedAudio;
+        if (a != null) _toTrash('audio', a.toJson());
+        project.audios.removeWhere((c) => c.id == selection.id);
+      case SelectionType.overlay:
+        final o = selectedOverlay;
+        if (o != null) _toTrash('overlay', o.toJson());
+        project.overlays.removeWhere((c) => c.id == selection.id);
+      case SelectionType.none:
+        return;
+    }
+    multi.clear();
     selection = Selection.none;
-    playheadMs = playheadMs.clamp(0, math.max(0, totalMs));
-    commit();
+    playheadMs = playheadMs.clamp(0, math.max(0, totalMs)).toInt();
+    commit(label: 'Eliminar');
+  }
+
+  void restoreFromTrash(TrashEntry e) {
+    switch (e.type) {
+      case 'clip':
+        project.clips.add(MediaClip.fromJson(e.data)..transition = 'none');
+      case 'text':
+        project.texts.add(TextItem.fromJson(e.data));
+      case 'audio':
+        project.audios.add(AudioItem.fromJson(e.data));
+      case 'overlay':
+        project.overlays.add(OverlayItem.fromJson(e.data));
+    }
+    project.trash.remove(e);
+    commit(label: 'Restaurar de la papelera');
+  }
+
+  void emptyTrash() {
+    project.trash.clear();
+    commit(label: 'Vaciar papelera');
   }
 
   void duplicateSelected() {
+    if (selectionLocked) return;
     switch (selection.type) {
       case SelectionType.clip:
         final i = project.clips.indexWhere((c) => c.id == selection.id);
         if (i < 0) return;
-        final d = project.clips[i].copy(newIdentity: true);
+        final d = project.clips[i].copy(newIdentity: true)..transition = 'none';
         project.clips.insert(i + 1, d);
         selection = Selection(SelectionType.clip, d.id);
       case SelectionType.text:
@@ -267,50 +726,62 @@ class EditorState extends ChangeNotifier {
         final d = a.copy(newIdentity: true)..startMs = a.endMs;
         project.audios.add(d);
         selection = Selection(SelectionType.audio, d.id);
+      case SelectionType.overlay:
+        final o = selectedOverlay;
+        if (o == null) return;
+        final d = o.copy(newIdentity: true)..startMs = o.endMs;
+        project.overlays.add(d);
+        selection = Selection(SelectionType.overlay, d.id);
       case SelectionType.none:
         return;
     }
-    commit();
+    commit(label: 'Duplicar');
   }
 
   void moveSelectedClip(int delta) {
     final i = project.clips.indexWhere((c) => c.id == selection.id);
     final j = i + delta;
-    if (i < 0 || j < 0 || j >= project.clips.length) return;
+    if (i < 0 || j < 0 || j >= project.clips.length || project.isLocked('v')) return;
     final c = project.clips.removeAt(i);
     project.clips.insert(j, c);
-    commit();
+    commit(label: 'Mover clip');
   }
 
   void reorderClip(int from, int to) {
-    if (from == to || from < 0 || to < 0) return;
+    if (from == to || from < 0 || to < 0 || project.isLocked('v')) return;
     if (from >= project.clips.length || to >= project.clips.length) return;
     final c = project.clips.removeAt(from);
     project.clips.insert(to, c);
-    commit();
+    commit(label: 'Reordenar clips');
   }
 
   /// Recorta el inicio/fin del clip (en ms del archivo fuente).
   void trimClip(MediaClip c, {int? inMs, int? outMs, bool commitNow = false}) {
+    if (project.isLocked('v')) return;
     final max = c.kind == ClipKind.image ? 600000 : c.sourceDurationMs;
-    final newIn = (inMs ?? c.inMs).clamp(0, c.outMs - 100);
-    final newOut = (outMs ?? c.outMs).clamp(newIn + 100, max);
+    final newIn = (inMs ?? c.inMs).clamp(0, c.outMs - 100).toInt();
+    final newOut = (outMs ?? c.outMs).clamp(newIn + 100, max).toInt();
     c.inMs = newIn;
     c.outMs = newOut;
     if (commitNow) {
-      commit();
+      commit(label: 'Recortar clip');
     } else {
       notifyListeners();
     }
   }
 
-  /// Aplica un cambio al clip seleccionado y guarda en el historial.
-  void editClip(void Function(MediaClip c) change, {bool commitNow = true}) {
-    final c = selectedClip;
-    if (c == null) return;
-    change(c);
+  void editClip(void Function(MediaClip c) change,
+      {bool commitNow = true, String label = 'Editar clip'}) {
+    if (project.isLocked('v')) return;
+    final targets = multi.isNotEmpty
+        ? project.clips.where((c) => multi.contains(c.id)).toList()
+        : [if (selectedClip != null) selectedClip!];
+    if (targets.isEmpty) return;
+    for (final c in targets) {
+      change(c);
+    }
     if (commitNow) {
-      commit();
+      commit(label: label);
     } else {
       notifyListeners();
     }
@@ -318,35 +789,102 @@ class EditorState extends ChangeNotifier {
 
   void editText(void Function(TextItem t) change, {bool commitNow = true}) {
     final t = selectedText;
-    if (t == null) return;
+    if (t == null || project.isLocked('text')) return;
     change(t);
-    if (commitNow) {
-      commit();
-    } else {
-      notifyListeners();
-    }
+    commitNow ? commit(label: 'Editar texto') : notifyListeners();
   }
 
   void editAudio(void Function(AudioItem a) change, {bool commitNow = true}) {
     final a = selectedAudio;
-    if (a == null) return;
+    if (a == null || project.isLocked('a${a.track}')) return;
     change(a);
-    if (commitNow) {
-      commit();
+    commitNow ? commit(label: 'Editar audio') : notifyListeners();
+  }
+
+  void editOverlay(void Function(OverlayItem o) change, {bool commitNow = true}) {
+    final o = selectedOverlay;
+    if (o == null || project.isLocked('o${o.track}')) return;
+    change(o);
+    commitNow ? commit(label: 'Editar capa') : notifyListeners();
+  }
+
+  // ---- Marcadores ----------------------------------------------------------------------
+
+  void addMarker() {
+    final m = Marker(ms: playheadMs, name: 'Marcador ${project.markers.length + 1}');
+    project.markers.add(m);
+    commit(label: 'Añadir marcador');
+  }
+
+  void editMarker(Marker m, {String? name, int? color}) {
+    if (name != null) m.name = name;
+    if (color != null) m.color = color;
+    commit(label: 'Editar marcador');
+  }
+
+  void deleteMarker(Marker m) {
+    project.markers.remove(m);
+    commit(label: 'Eliminar marcador');
+  }
+
+  void jumpMarker(int dir) {
+    final sorted = [...project.markers]..sort((a, b) => a.ms.compareTo(b.ms));
+    if (dir > 0) {
+      final n = sorted.where((m) => m.ms > playheadMs).firstOrNull;
+      if (n != null) seek(n.ms);
     } else {
-      notifyListeners();
+      final n = sorted.where((m) => m.ms < playheadMs).lastOrNull;
+      if (n != null) seek(n.ms);
     }
   }
+
+  // ---- Pistas -----------------------------------------------------------------------------
+
+  void toggleTrack(String id, {bool? mute, bool? lock, bool? hide}) {
+    void flip(Set<String> s) => s.contains(id) ? s.remove(id) : s.add(id);
+    if (mute == true) flip(project.mutedTracks);
+    if (lock == true) flip(project.lockedTracks);
+    if (hide == true) flip(project.hiddenTracks);
+    commit(label: 'Pista ${project.trackName(id)}');
+  }
+
+  void renameTrack(String id, String name) {
+    project.trackNames[id] = name;
+    commit(label: 'Renombrar pista');
+  }
+
+  // ---- Transiciones -----------------------------------------------------------------------
+
+  void setTransition(String name, int ms) {
+    final i = project.clips.indexWhere((c) => c.id == selection.id);
+    if (i < 0 || i >= project.clips.length - 1) return;
+    project.clips[i]
+      ..transition = name
+      ..transitionMs = ms;
+    commit(label: 'Transición');
+  }
+
+  // ---- Proyecto -----------------------------------------------------------------------------
 
   void setAspect(int w, int h) {
     project.aspectW = w;
     project.aspectH = h;
-    commit();
+    commit(label: 'Cambiar formato');
+  }
+
+  void setFps(int fps) {
+    project.fps = fps;
+    commit(label: 'Cambiar fps');
+  }
+
+  void setRipple(bool v) {
+    project.ripple = v;
+    commit(label: 'Ripple');
   }
 
   void rename(String name) {
     project.name = name;
-    commit();
+    commit(label: 'Renombrar proyecto');
   }
 
   /// Notifica un cambio visual (arrastres) sin añadir al historial.
