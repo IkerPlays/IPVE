@@ -239,6 +239,9 @@ class _TimelineState extends State<Timeline> {
   ) {
     return Stack(
       children: [
+        RepaintBoundary(
+          child: Stack(
+            children: [
         // Fondo de filas
         for (final id in rows)
           Positioned(
@@ -415,6 +418,9 @@ class _TimelineState extends State<Timeline> {
             maxLen: a.sourceDurationMs,
           ),
 
+            ],
+          ),
+        ),
         // Cabezal
         ValueListenableBuilder<int>(
           valueListenable: ed.playhead,
@@ -426,7 +432,7 @@ class _TimelineState extends State<Timeline> {
               child: Container(
                 width: 2,
                 decoration: BoxDecoration(color: Colors.white, boxShadow: [
-                  BoxShadow(color: kAccent.withValues(alpha: 0.5), blurRadius: 4),
+                  BoxShadow(color: kAccent.withValues(alpha: 0.4), blurRadius: 2),
                 ]),
               ),
             ),

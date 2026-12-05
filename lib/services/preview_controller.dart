@@ -44,6 +44,9 @@ class PreviewController extends ChangeNotifier {
     await _setProp('dither-depth', 'no');
     await _setProp('sigmoid-upscaling', 'no');
     await _setProp('video-sync', 'audio');
+    await _setProp('vd-lavc-fast', 'yes');
+    await _setProp('vd-lavc-skiploopfilter', 'nonref');
+    await _setProp('hr-seek-framedrop', 'yes');
   }
 
   /// Reproductor auxiliar ligero (audio extra / capas).
@@ -295,11 +298,26 @@ class PreviewController extends ChangeNotifier {
 
   /// Salto manual (arrastre del cabezal).
   Future<void> seek(int ms) async {
-    final target = ms.clamp(0, math.max(0, editor.totalMs)).toInt();
-    final wasPlaying = _playing;
-    if (wasPlaying) await pause();
-    await syncTo(target);
+    // Al arrastrar el cabezal llegan cientos de eventos: se funden en uno,
+    // procesando solo el último (evita colas de aperturas de vídeo y lag).
+    _pendingSeek = ms;
+    if (_seeking) return;
+    _seeking = true;
+    try {
+      while (_pendingSeek != null) {
+        final target =
+            _pendingSeek!.clamp(0, math.max(0, editor.totalMs)).toInt();
+        _pendingSeek = null;
+        if (_playing) await pause();
+        await syncTo(target);
+      }
+    } finally {
+      _seeking = false;
+    }
   }
+
+  int? _pendingSeek;
+  bool _seeking = false;
 
   // ---- Audio extra -----------------------------------------------------------
 
