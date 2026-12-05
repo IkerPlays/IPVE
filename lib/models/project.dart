@@ -9,7 +9,7 @@ String newId() => _uuid.v4();
 
 enum ClipKind { video, image }
 
-enum FilterPreset { none, bw, sepia, vintage, cool, warm }
+enum FilterPreset { none, bw, sepia, vintage, cool, warm, cine, neon, retro, anime, tonemap }
 
 extension FilterPresetLabel on FilterPreset {
   String get label => switch (this) {
@@ -19,6 +19,11 @@ extension FilterPresetLabel on FilterPreset {
     FilterPreset.vintage => 'Vintage',
     FilterPreset.cool => 'Frío',
     FilterPreset.warm => 'Cálido',
+    FilterPreset.cine => 'Cine',
+    FilterPreset.neon => 'Neón',
+    FilterPreset.retro => 'Retro',
+    FilterPreset.anime => 'Anime',
+    FilterPreset.tonemap => 'HDR→SDR',
   };
 }
 
@@ -30,20 +35,46 @@ class Adjustments {
   double blur;
   FilterPreset preset;
 
+  /// Ajustes avanzados (tanda 3): temp, tint, exposure, highlights, shadows,
+  /// whites, blacks, vignette, grain, sharpen, aberration, intensity (0..1,
+  /// por defecto 1) y la rueda de color lift/gamma/gain (lr, lg, lb, gr, gg,
+  /// gb, hr, hg, hb).
+  Map<String, double> v;
+  String? lut; // ruta de un .cube
+  String lens; // 'none' | 'fisheye' | 'glitch' | 'vhs'
+  bool auto; // autocorrección de color
+
   Adjustments({
     this.brightness = 0,
     this.contrast = 0,
     this.saturation = 0,
     this.blur = 0,
     this.preset = FilterPreset.none,
-  });
+    Map<String, double>? v,
+    this.lut,
+    this.lens = 'none',
+    this.auto = false,
+  }) : v = v ?? {};
+
+  double get(String k, [double def = 0]) => v[k] ?? def;
+  void put(String k, double x, [double def = 0]) {
+    if (x == def) {
+      v.remove(k);
+    } else {
+      v[k] = x;
+    }
+  }
 
   bool get isNeutral =>
       brightness == 0 &&
       contrast == 0 &&
       saturation == 0 &&
       blur == 0 &&
-      preset == FilterPreset.none;
+      preset == FilterPreset.none &&
+      v.isEmpty &&
+      lut == null &&
+      lens == 'none' &&
+      !auto;
 
   Adjustments copy() => Adjustments(
     brightness: brightness,
@@ -51,6 +82,10 @@ class Adjustments {
     saturation: saturation,
     blur: blur,
     preset: preset,
+    v: Map.of(v),
+    lut: lut,
+    lens: lens,
+    auto: auto,
   );
 
   Map<String, dynamic> toJson() => {
@@ -59,6 +94,10 @@ class Adjustments {
     'saturation': saturation,
     'blur': blur,
     'preset': preset.name,
+    'v': v,
+    'lut': lut,
+    'lens': lens,
+    'auto': auto,
   };
 
   factory Adjustments.fromJson(Map<String, dynamic> j) => Adjustments(
@@ -70,9 +109,15 @@ class Adjustments {
       (p) => p.name == j['preset'],
       orElse: () => FilterPreset.none,
     ),
+    v: {
+      for (final e in (j['v'] as Map? ?? {}).entries)
+        e.key as String: (e.value as num).toDouble(),
+    },
+    lut: j['lut'],
+    lens: j['lens'] ?? 'none',
+    auto: j['auto'] ?? false,
   );
 }
-
 
 /// Movimiento y efectos de vídeo por clip (tanda 2).
 class ClipFx {

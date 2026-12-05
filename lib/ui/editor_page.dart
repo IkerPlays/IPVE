@@ -469,6 +469,7 @@ class _Toolbar extends StatelessWidget {
             () => showMotionSheet(ctx, ed),
           ),
           _Tool(Icons.auto_awesome, 'Filtros', () => showFilterSheet(ctx, ed)),
+          _Tool(Icons.palette, 'Color pro', () => showColorProSheet(ctx, ed)),
           if (i < ed.project.clips.length - 1)
             _Tool(
               Icons.swap_horiz,

@@ -184,6 +184,25 @@ void main() {
       ..rampFrom = 0.5
       ..rampTo = 2;
     clips[3].speed = 1.25;
+    clips[0].adjust = Adjustments(
+      preset: FilterPreset.vintage,
+      v: {
+        'exposure': 0.3, 'highlights': -0.3, 'shadows': 0.4, 'whites': 0.2,
+        'blacks': -0.2, 'temp': 0.4, 'tint': -0.2, 'lr': 0.1, 'hb': -0.1,
+        'vignette': 0.5, 'grain': 0.4, 'sharpen': 0.5, 'aberration': 0.5,
+        'intensity': 0.6,
+      },
+      lens: 'glitch',
+      auto: true,
+    );
+    clips[2].adjust = Adjustments(lens: 'vhs', preset: FilterPreset.sepia);
+    clips[3].adjust = Adjustments(lens: 'fisheye', preset: FilterPreset.bw);
+    final cube = '${dir.path}/id.cube';
+    File(cube).writeAsStringSync(
+        'LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n');
+    clips[1].adjust = Adjustments(lut: cube, saturation: 0.2);
+    clips[4].adjust = Adjustments(preset: FilterPreset.cine, v: {'intensity': 0.8});
+    clips[5].adjust = Adjustments(preset: FilterPreset.tonemap);
     clips[0].fx.stabilize = true;
     clips[1].fx.grid = 2;
     clips[4].speed = 0.5;

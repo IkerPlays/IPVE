@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/keyframes.dart';
@@ -954,6 +955,152 @@ Future<void> showMotionSheet(BuildContext context, EditorState ed) {
                   'La vista previa muestra el encuadre inicial; el movimiento completo se ve al exportar. En Android estos efectos aún no se exportan.',
                   style: TextStyle(color: Colors.white54, fontSize: 11),
                 ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+
+// ---- Color profesional (tanda 3) ------------------------------------------------------
+
+Future<void> showColorProSheet(BuildContext context, EditorState ed) {
+  return _sheet(
+    context,
+    (_) => StatefulBuilder(
+      builder: (ctx, setS) {
+        final c = ed.selectedClip;
+        if (c == null) return const SizedBox();
+        final a = c.adjust;
+        void set(void Function() f) {
+          f();
+          ed.touch();
+          setS(() {});
+        }
+
+        void end() => ed.commit(label: 'Color');
+        Widget sl(String label, String key, double min, double max, [double def = 0]) =>
+            _slider(label, a.get(key, def).toStringAsFixed(2), a.get(key, def), min, max,
+                (v) => set(() => a.put(key, v, def)), end);
+        Widget head(String t) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Text(t, style: const TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
+        );
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Center(
+                child: Text('Color profesional', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              SwitchListTile(
+                dense: true,
+                title: const Text('Autocorrección de color'),
+                value: a.auto,
+                onChanged: (v) {
+                  set(() => a.auto = v);
+                  end();
+                },
+              ),
+              head('Exposición y tono'),
+              sl('Exposición', 'exposure', -1, 1),
+              sl('Luces', 'highlights', -1, 1),
+              sl('Sombras', 'shadows', -1, 1),
+              sl('Blancos', 'whites', -1, 1),
+              sl('Negros', 'blacks', -1, 1),
+              head('Balance de color'),
+              sl('Temperatura (frío ↔ cálido)', 'temp', -1, 1),
+              sl('Tinte (verde ↔ magenta)', 'tint', -1, 1),
+              head('Rueda de color: sombras (lift)'),
+              sl('Rojo', 'lr', -0.5, 0.5),
+              sl('Verde', 'lg', -0.5, 0.5),
+              sl('Azul', 'lb', -0.5, 0.5),
+              head('Medios (gamma)'),
+              sl('Rojo', 'gr', -0.5, 0.5),
+              sl('Verde', 'gg', -0.5, 0.5),
+              sl('Azul', 'gb', -0.5, 0.5),
+              head('Luces (gain)'),
+              sl('Rojo', 'hr', -0.5, 0.5),
+              sl('Verde', 'hg', -0.5, 0.5),
+              sl('Azul', 'hb', -0.5, 0.5),
+              head('Acabado'),
+              sl('Viñeta', 'vignette', 0, 1),
+              sl('Grano de película', 'grain', 0, 1),
+              sl('Nitidez', 'sharpen', 0, 1),
+              sl('Aberración cromática', 'aberration', 0, 1),
+              if (a.preset != FilterPreset.none)
+                sl('Intensidad del filtro', 'intensity', 0, 1, 1),
+              head('LUT (.cube)'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      a.lut == null ? 'Ninguna' : a.lut!.split(RegExp(r'[\\/]')).last,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final r = await FilePicker.pickFiles(
+                        type: FileType.custom,
+                        allowedExtensions: ['cube'],
+                      );
+                      final path = r.isEmpty ? null : r.first.path;
+                      if (path != null) {
+                        set(() => a.lut = path);
+                        end();
+                      }
+                    },
+                    child: const Text('Importar'),
+                  ),
+                  if (a.lut != null)
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () {
+                        set(() => a.lut = null);
+                        end();
+                      },
+                    ),
+                ]),
+              ),
+              head('Efectos de lente'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(spacing: 8, children: [
+                  for (final e in const {
+                    'none': 'Ninguno',
+                    'fisheye': 'Ojo de pez',
+                    'glitch': 'Glitch / RGB',
+                    'vhs': 'VHS',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(e.value),
+                      selected: a.lens == e.key,
+                      onSelected: (_) {
+                        set(() => a.lens = e.key);
+                        end();
+                      },
+                    ),
+                ]),
+              ),
+              TextButton(
+                onPressed: () {
+                  c.adjust = Adjustments(preset: a.preset);
+                  ed.touch();
+                  end();
+                  setS(() {});
+                },
+                child: const Text('Restablecer color'),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text('Se ve en la vista previa y en la exportación de Windows; en Android aún no.',
+                    style: TextStyle(color: Colors.white54, fontSize: 11)),
               ),
             ],
           ),

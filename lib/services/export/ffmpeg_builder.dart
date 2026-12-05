@@ -38,6 +38,11 @@ List<double> _atempoChain(double speed) {
 
 String colorFilters(Adjustments a) {
   final f = <String>[];
+  final k = a.get('intensity', 1);
+  if (a.auto) f.add('normalize=smoothing=20');
+  if (a.get('exposure') != 0) {
+    f.add('exposure=exposure=${_s(a.get('exposure') * 2)}:black=0');
+  }
   if (a.brightness != 0 || a.contrast != 0 || a.saturation != 0) {
     f.add(
       'eq=brightness=${_s(a.brightness * 0.5)}'
@@ -45,27 +50,100 @@ String colorFilters(Adjustments a) {
       ':saturation=${_s(1 + a.saturation)}',
     );
   }
+  // Curva tonal: negros, sombras, luces y blancos.
+  final bl = a.get('blacks'), sh = a.get('shadows');
+  final hi = a.get('highlights'), wh = a.get('whites');
+  if (bl != 0 || sh != 0 || hi != 0 || wh != 0) {
+    double c01(double x) => x.clamp(0.0, 1.0).toDouble();
+    f.add(
+      "curves=all='0/0 0.1/${_s(c01(0.1 + bl * 0.08))} 0.3/${_s(c01(0.3 + sh * 0.15))} "
+      "0.7/${_s(c01(0.7 + hi * 0.15))} 0.9/${_s(c01(0.9 + wh * 0.08))} 1/1'",
+    );
+  }
+  // Temperatura y tinte (+ rueda de color lift/gamma/gain).
+  double cb(String key, [double extra = 0]) =>
+      (a.get(key) + extra).clamp(-1.0, 1.0).toDouble();
+  final t = a.get('temp') * 0.25, ti = a.get('tint') * 0.2;
+  final wheel = [
+    'rs=${_s(cb('lr'))}:gs=${_s(cb('lg'))}:bs=${_s(cb('lb'))}',
+    'rm=${_s(cb('gr', t))}:gm=${_s(cb('gg', -ti))}:bm=${_s(cb('gb', -t))}',
+    'rh=${_s(cb('hr'))}:gh=${_s(cb('hg'))}:bh=${_s(cb('hb'))}',
+  ];
+  final hasWheel = a.v.keys.any(
+    (x) => const ['lr', 'lg', 'lb', 'gr', 'gg', 'gb', 'hr', 'hg', 'hb', 'temp', 'tint'].contains(x),
+  );
+  if (hasWheel) f.add('colorbalance=${wheel.join(':')}');
+  if (a.lut != null && a.lut!.isNotEmpty) {
+    f.add("lut3d=file='${escapeFilterPath(a.lut!)}'");
+  }
   switch (a.preset) {
     case FilterPreset.none:
       break;
     case FilterPreset.bw:
-      f.add('hue=s=0');
+      f.add('hue=s=${_s(1 - k)}');
     case FilterPreset.sepia:
-      f.add(
-        'colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131',
-      );
+      f.add(_sepia(k));
     case FilterPreset.vintage:
-      f.add(
-        'colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131',
-      );
-      f.add('vignette=PI/5');
+      f.add(_sepia(k * 0.8));
+      f.add('vignette=PI/${_s(2 + 3 * k)}');
     case FilterPreset.cool:
-      f.add('colorbalance=rs=-0.08:gs=0:bs=0.14');
+      f.add('colorbalance=rs=${_s(-0.08 * k)}:gs=0:bs=${_s(0.14 * k)}');
     case FilterPreset.warm:
-      f.add('colorbalance=rs=0.14:gs=0.02:bs=-0.12');
+      f.add('colorbalance=rs=${_s(0.14 * k)}:gs=${_s(0.02 * k)}:bs=${_s(-0.12 * k)}');
+    case FilterPreset.cine:
+      f.add('colorbalance=rs=${_s(-0.1 * k)}:bs=${_s(0.12 * k)}:rh=${_s(0.14 * k)}:bh=${_s(-0.1 * k)}');
+      f.add('eq=contrast=${_s(1 + 0.12 * k)}:saturation=${_s(1 - 0.1 * k)}');
+      f.add('vignette=PI/${_s(3 + 2 * k)}');
+    case FilterPreset.neon:
+      f.add('eq=saturation=${_s(1 + 0.9 * k)}:contrast=${_s(1 + 0.2 * k)}');
+      f.add('colorbalance=rm=${_s(0.1 * k)}:bm=${_s(0.18 * k)}:gh=${_s(-0.08 * k)}');
+    case FilterPreset.retro:
+      f.add('colorbalance=rs=${_s(0.1 * k)}:gm=${_s(0.04 * k)}:bh=${_s(-0.14 * k)}');
+      f.add('eq=contrast=${_s(1 - 0.12 * k)}:saturation=${_s(1 - 0.25 * k)}:gamma=${_s(1 + 0.1 * k)}');
+      f.add('noise=alls=${(8 * k).round()}:allf=t');
+    case FilterPreset.anime:
+      f.add('eq=saturation=${_s(1 + 0.5 * k)}:contrast=${_s(1 + 0.15 * k)}');
+      f.add('unsharp=5:5:${_s(0.8 * k)}:5:5:0');
+    case FilterPreset.tonemap:
+      f.add(
+        'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,'
+        'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,'
+        'tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p',
+      );
   }
+  final vg = a.get('vignette');
+  if (vg > 0) f.add('vignette=PI/${_s(2.2 + (1 - vg) * 3.8)}');
+  switch (a.lens) {
+    case 'fisheye':
+      f.add('lenscorrection=k1=-0.45:k2=-0.1');
+    case 'glitch':
+      f.add('rgbashift=rh=-8:bh=8:gv=3');
+      f.add('noise=alls=10:allf=t');
+    case 'vhs':
+      f.add('chromashift=crh=4:cbh=-4');
+      f.add('noise=alls=16:allf=t');
+      f.add('eq=saturation=1.2:contrast=0.95');
+      f.add('gblur=sigma=0.8');
+  }
+  final ab = a.get('aberration');
+  if (ab > 0) {
+    final n = (1 + ab * 8).round();
+    f.add('rgbashift=rh=-$n:bh=$n');
+  }
+  final sp = a.get('sharpen');
+  if (sp > 0) f.add('unsharp=5:5:${_s(sp * 1.5)}:5:5:0');
+  final gr = a.get('grain');
+  if (gr > 0) f.add('noise=alls=${(gr * 40).round()}:allf=t');
   if (a.blur > 0) f.add('gblur=sigma=${_s(a.blur)}');
   return f.join(',');
+}
+
+String _sepia(double k) {
+  double m(double sep, double id) => id * (1 - k) + sep * k;
+  return 'colorchannelmixer='
+      '${_s(m(.393, 1))}:${_s(m(.769, 0))}:${_s(m(.189, 0))}:0:'
+      '${_s(m(.349, 0))}:${_s(m(.686, 1))}:${_s(m(.168, 0))}:0:'
+      '${_s(m(.272, 0))}:${_s(m(.534, 0))}:${_s(m(.131, 1))}';
 }
 
 String _hexColor(int argb) {
