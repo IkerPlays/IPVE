@@ -312,11 +312,6 @@ class EditorState extends ChangeNotifier {
         if (c.kind != ClipKind.video) continue;
         final px = c.proxyPath;
         if (px != null && File(px).existsSync()) continue;
-        final srcH = c.height > c.width ? c.width : c.height;
-        if (srcH <= h * 1.3) {
-          c.proxyPath = null;
-          continue;
-        }
         final out = p.join(dir.path, 'proxy_${c.path.hashCode.toUnsigned(31)}_$h.mp4');
         if (!File(out).existsSync()) {
           final r = await MediaTools.makeProxy(c.path, out, h);
@@ -337,7 +332,9 @@ class EditorState extends ChangeNotifier {
     final thumbs = await ProjectStore.thumbsDir();
     for (final c in List.of(project.clips)) {
       if (c.kind != ClipKind.video) continue;
-      final ok = c.strip.isNotEmpty && File(c.strip.first).existsSync();
+      final ok = c.strip.isNotEmpty &&
+          c.strip.first.contains('_t') &&
+          File(c.strip.first).existsSync();
       if (!ok) await _buildStrip(c, thumbs.path);
     }
   }

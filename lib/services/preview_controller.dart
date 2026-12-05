@@ -326,7 +326,12 @@ class PreviewController extends ChangeNotifier {
 
   /// Arrastre del cabezal: saltos rápidos a fotograma clave para ir a tiempo real.
   Future<void> beginScrub() async {
-    await _setProp('hr-seek', 'no');
+    // Con proxy (fotograma clave cada 10) el salto a keyframe ya es casi exacto;
+    // sin proxy hay que usar saltos exactos o solo se actualizaría en cada GOP.
+    final c = currentClip;
+    final px = c?.proxyPath;
+    final fast = px != null && File(px).existsSync();
+    await _setProp('hr-seek', fast ? 'no' : 'yes');
   }
 
   Future<void> endScrub() async {

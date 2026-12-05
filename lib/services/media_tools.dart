@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -234,7 +235,7 @@ class MediaTools {
       final r = await Process.run(FfmpegLocator.ffmpeg, [
         '-y', '-hide_banner', '-loglevel', 'error', '-nostdin',
         '-i', path,
-        '-vf', 'scale=-2:$height',
+        '-vf', "scale=-2:'min($height,ih)'",
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27',
         '-g', '10', '-keyint_min', '10', '-pix_fmt', 'yuv420p',
         '-threads', '${(Platform.numberOfProcessors / 3).ceil().clamp(1, 4)}',
@@ -272,8 +273,8 @@ class MediaTools {
       // no decodifica el vídeo entero (antes consumía mucha CPU en grabaciones largas).
       final out = List<String?>.filled(count, null);
       Future<void> one(int k) async {
-        final t = durationMs / 1000 * (k + 0.5) / count;
-        final f = p.join(dir, '${id}_s${(k + 1).toString().padLeft(2, '0')}.jpg');
+        final t = (durationMs / 1000 * (k + 0.5) / count).clamp(0.0, math.max(0.0, durationMs / 1000 - 0.25));
+        final f = p.join(dir, '${id}_t${(k + 1).toString().padLeft(2, '0')}.jpg');
         final res = await Process.run(FfmpegLocator.ffmpeg, [
           '-y',
           '-loglevel',
@@ -304,10 +305,20 @@ class MediaTools {
       final list = out.whereType<String>().toList();
       if (list.isEmpty) return [];
       // Huecos: se rellenan con el fotograma válido más cercano.
-      return [
-        for (var k = 0; k < count; k++)
-          out[k] ?? list.reduce((x, y) => x),
-      ];
+      // Huecos (p. ej. duración mal informada): el fotograma válido anterior
+      // o, si no lo hay, el siguiente — no siempre el primero.
+      String? prev;
+      final filled = <String?>[];
+      for (final f in out) {
+        prev = f ?? prev;
+        filled.add(prev);
+      }
+      String? after;
+      for (var k = count - 1; k >= 0; k--) {
+        after = out[k] ?? after;
+        filled[k] ??= after;
+      }
+      return filled.whereType<String>().toList();
     } catch (_) {
       return [];
     }
