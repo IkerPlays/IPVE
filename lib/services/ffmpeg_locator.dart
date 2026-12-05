@@ -8,10 +8,7 @@ class FfmpegLocator {
   static String _find(String name) {
     final exe = Platform.isWindows ? '$name.exe' : name;
     final dir = p.dirname(Platform.resolvedExecutable);
-    for (final candidate in [
-      p.join(dir, 'tools', exe),
-      p.join(dir, exe),
-    ]) {
+    for (final candidate in [p.join(dir, 'tools', exe), p.join(dir, exe)]) {
       if (File(candidate).existsSync()) return candidate;
     }
     return name;

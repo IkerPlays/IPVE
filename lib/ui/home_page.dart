@@ -50,7 +50,8 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _newProject() async {
     final nameCtl = TextEditingController(
-        text: 'Proyecto ${(_projects?.length ?? 0) + 1}');
+      text: 'Proyecto ${(_projects?.length ?? 0) + 1}',
+    );
     var aspect = aspectPresets.first;
     final ok = await showDialog<bool>(
       context: context,
@@ -87,11 +88,13 @@ class _HomePageState extends State<HomePage> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancelar')),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Crear')),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Crear'),
+            ),
           ],
         ),
       ),
@@ -108,7 +111,9 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _open(Project p) async {
     await Navigator.push(
-        context, MaterialPageRoute(builder: (_) => EditorPage(project: p)));
+      context,
+      MaterialPageRoute(builder: (_) => EditorPage(project: p)),
+    );
     _load();
   }
 
@@ -122,11 +127,19 @@ class _HomePageState extends State<HomePage> {
           controller: ctl,
           autofocus: true,
           decoration: const InputDecoration(
-              hintText: 'viajes, youtube, cliente-x', helperText: 'Separadas por comas'),
+            hintText: 'viajes, youtube, cliente-x',
+            helperText: 'Separadas por comas',
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Guardar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Guardar'),
+          ),
         ],
       ),
     );
@@ -146,14 +159,18 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminar proyecto'),
-        content: Text('¿Eliminar "${p.name}"? Los vídeos originales no se borran.'),
+        content: Text(
+          '¿Eliminar "${p.name}"? Los vídeos originales no se borran.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Eliminar')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Eliminar'),
+          ),
         ],
       ),
     );
@@ -166,37 +183,51 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final all = _projects;
-    final tags = {for (final p in all ?? <Project>[]) ...p.tags}.toList()..sort();
+    final tags = {for (final p in all ?? <Project>[]) ...p.tags}.toList()
+      ..sort();
     final projects = all == null
         ? null
-        : (_tag == null ? all : all.where((p) => p.tags.contains(_tag)).toList());
+        : (_tag == null
+              ? all
+              : all.where((p) => p.tags.contains(_tag)).toList());
     return Scaffold(
       appBar: AppBar(
-        title: Row(children: [
-          ShaderMask(
-            shaderCallback: (r) => const LinearGradient(colors: [kAccent, kAccent2])
-                .createShader(r),
-            child: const Text('IPVE',
+        title: Row(
+          children: [
+            ShaderMask(
+              shaderCallback: (r) =>
+                  const LinearGradient(colors: [kAccent, kAccent2])
+                      .createShader(r),
+              child: const Text(
+                'IPVE',
                 style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 26,
-                    letterSpacing: 2,
-                    color: Colors.white)),
-          ),
-          const SizedBox(width: 10),
-          if (_version != null)
-            Text('v${_version!.label}',
-                style: const TextStyle(fontSize: 12, color: Colors.white54)),
-        ]),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 26,
+                  letterSpacing: 2,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (_version != null)
+              Text(
+                'v${_version!.label}',
+                style: const TextStyle(fontSize: 12, color: Colors.white54),
+              ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Actualizaciones',
             icon: Badge(
-                isLabelVisible: _update != null,
-                child: const Icon(Icons.system_update_alt)),
+              isLabelVisible: _update != null,
+              child: const Icon(Icons.system_update_alt),
+            ),
             onPressed: () async {
-              await Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const UpdatesPage()));
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const UpdatesPage()),
+              );
               _checkUpdates();
             },
           ),
@@ -217,9 +248,9 @@ class _HomePageState extends State<HomePage> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const UpdatesPage())),
+                    context,
+                    MaterialPageRoute(builder: (_) => const UpdatesPage()),
+                  ),
                   child: const Text('Ver'),
                 ),
               ],
@@ -229,22 +260,28 @@ class _HomePageState extends State<HomePage> {
               height: 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                        label: const Text('Todos'),
-                        selected: _tag == null,
-                        onSelected: (_) => setState(() => _tag = null)),
+                      label: const Text('Todos'),
+                      selected: _tag == null,
+                      onSelected: (_) => setState(() => _tag = null),
+                    ),
                   ),
                   for (final t in tags)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                          label: Text(t),
-                          selected: _tag == t,
-                          onSelected: (_) => setState(() => _tag = _tag == t ? null : t)),
+                        label: Text(t),
+                        selected: _tag == t,
+                        onSelected: (_) =>
+                            setState(() => _tag = _tag == t ? null : t),
+                      ),
                     ),
                 ],
               ),
@@ -253,29 +290,29 @@ class _HomePageState extends State<HomePage> {
             child: projects == null
                 ? const Center(child: CircularProgressIndicator())
                 : projects.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Crea tu primer proyecto para empezar a editar',
-                          style: TextStyle(color: Colors.white54),
-                        ),
-                      )
-                    : GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                ? const Center(
+                    child: Text(
+                      'Crea tu primer proyecto para empezar a editar',
+                      style: TextStyle(color: Colors.white54),
+                    ),
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 260,
                           mainAxisSpacing: 14,
                           crossAxisSpacing: 14,
                           childAspectRatio: 1.15,
                         ),
-                        itemCount: projects.length,
-                        itemBuilder: (_, i) => _ProjectCard(
-                          project: projects[i],
-                          onTap: () => _open(projects[i]),
-                          onDelete: () => _delete(projects[i]),
-                          onTags: () => _editTags(projects[i]),
-                        ),
-                      ),
+                    itemCount: projects.length,
+                    itemBuilder: (_, i) => _ProjectCard(
+                      project: projects[i],
+                      onTap: () => _open(projects[i]),
+                      onDelete: () => _delete(projects[i]),
+                      onTags: () => _editTags(projects[i]),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -288,11 +325,12 @@ class _ProjectCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onDelete;
   final VoidCallback onTags;
-  const _ProjectCard(
-      {required this.project,
-      required this.onTap,
-      required this.onDelete,
-      required this.onTags});
+  const _ProjectCard({
+    required this.project,
+    required this.onTap,
+    required this.onDelete,
+    required this.onTags,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -311,8 +349,11 @@ class _ProjectCard extends StatelessWidget {
                   ? Image.file(File(thumb), fit: BoxFit.cover)
                   : Container(
                       color: kPanelHi,
-                      child: const Icon(Icons.movie_creation_outlined,
-                          size: 40, color: Colors.white24),
+                      child: const Icon(
+                        Icons.movie_creation_outlined,
+                        size: 40,
+                        color: Colors.white24,
+                      ),
                     ),
             ),
             Padding(
@@ -323,17 +364,22 @@ class _ProjectCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(project.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
                         Text(
-                            '${formatMs(project.totalMs)} · ${project.aspectW}:${project.aspectH}'
-                            '${project.tags.isEmpty ? '' : ' · ${project.tags.join(', ')}'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 12, color: Colors.white54)),
+                          project.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          '${formatMs(project.totalMs)} · ${project.aspectW}:${project.aspectH}'
+                          '${project.tags.isEmpty ? '' : ' · ${project.tags.join(', ')}'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.white54,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -341,7 +387,10 @@ class _ProjectCard extends StatelessWidget {
                     icon: const Icon(Icons.more_vert, size: 20),
                     onSelected: (v) => v == 'tags' ? onTags() : onDelete(),
                     itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'tags', child: Text('Etiquetas / carpeta')),
+                      PopupMenuItem(
+                        value: 'tags',
+                        child: Text('Etiquetas / carpeta'),
+                      ),
                       PopupMenuItem(value: 'del', child: Text('Eliminar')),
                     ],
                   ),

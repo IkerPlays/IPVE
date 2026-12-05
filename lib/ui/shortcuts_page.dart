@@ -26,9 +26,14 @@ class _ShortcutsPageState extends State<ShortcutsPage> {
         },
         child: AlertDialog(
           title: Text(a.label),
-          content: const Text('Pulsa la combinación de teclas que quieras usar…'),
+          content: const Text(
+            'Pulsa la combinación de teclas que quieras usar…',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
           ],
         ),
       ),
@@ -60,8 +65,10 @@ class _ShortcutsPageState extends State<ShortcutsPage> {
             ListTile(
               title: Text(a.label),
               trailing: Chip(
-                label: Text(ShortcutService.bindings[a]!.toUpperCase(),
-                    style: const TextStyle(color: kAccent, fontSize: 12)),
+                label: Text(
+                  ShortcutService.bindings[a]!.toUpperCase(),
+                  style: const TextStyle(color: kAccent, fontSize: 12),
+                ),
               ),
               onTap: () => _capture(a),
             ),

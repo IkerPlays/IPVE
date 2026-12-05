@@ -21,7 +21,10 @@ extension UpdateChannelLabel on UpdateChannel {
 }
 
 /// Canal con el que se compiló esta versión (lo fija el CI con --dart-define).
-const buildChannel = String.fromEnvironment('IPVE_CHANNEL', defaultValue: 'dev');
+const buildChannel = String.fromEnvironment(
+  'IPVE_CHANNEL',
+  defaultValue: 'dev',
+);
 
 class AppVersion {
   final String version; // 1.2.0
@@ -71,17 +74,23 @@ class ReleaseInfo {
 enum InstallOutcome { started, needsPermission, downgradeSaved }
 
 class UpdateService {
-  static final _assetRe = RegExp(r'^IPVE_(.+)_b(\d+)_(android\.apk|windows-x64\.zip|windows-x64-setup\.exe)$');
+  static final _assetRe = RegExp(
+    r'^IPVE_(.+)_b(\d+)_(android\.apk|windows-x64\.zip|windows-x64-setup\.exe)$',
+  );
 
   static String get _platformSuffix => Platform.isAndroid
       ? 'android.apk'
       : Platform.isWindows
-          ? 'windows-x64.zip'
-          : '';
+      ? 'windows-x64.zip'
+      : '';
 
   static Future<AppVersion> currentVersion() async {
     final info = await PackageInfo.fromPlatform();
-    return AppVersion(info.version, int.tryParse(info.buildNumber) ?? 0, buildChannel);
+    return AppVersion(
+      info.version,
+      int.tryParse(info.buildNumber) ?? 0,
+      buildChannel,
+    );
   }
 
   // ---- Preferencias --------------------------------------------------------
@@ -90,14 +99,21 @@ class UpdateService {
     final sp = await SharedPreferences.getInstance();
     final v = sp.getString('update_channel');
     if (v == null) {
-      return buildChannel == 'stable' ? UpdateChannel.stable : UpdateChannel.dev;
+      return buildChannel == 'stable'
+          ? UpdateChannel.stable
+          : UpdateChannel.dev;
     }
-    return UpdateChannel.values.firstWhere((c) => c.name == v,
-        orElse: () => UpdateChannel.stable);
+    return UpdateChannel.values.firstWhere(
+      (c) => c.name == v,
+      orElse: () => UpdateChannel.stable,
+    );
   }
 
   static Future<void> saveChannel(UpdateChannel c) async =>
-      (await SharedPreferences.getInstance()).setString('update_channel', c.name);
+      (await SharedPreferences.getInstance()).setString(
+        'update_channel',
+        c.name,
+      );
 
   static Future<bool> autoCheck() async =>
       (await SharedPreferences.getInstance()).getBool('auto_check') ?? true;
@@ -110,13 +126,21 @@ class UpdateService {
   /// Todas las releases publicadas con binario para esta plataforma,
   /// ordenadas de la más nueva a la más antigua.
   static Future<List<ReleaseInfo>> fetchReleases() async {
-    final uri = Uri.https('api.github.com', '/repos/$repoOwner/$repoName/releases',
-        {'per_page': '100'});
-    final res = await http.get(uri, headers: {
-      'Accept': 'application/vnd.github+json',
-      'User-Agent': 'IPVE-updater',
-      'X-GitHub-Api-Version': '2022-11-28',
-    }).timeout(const Duration(seconds: 20));
+    final uri = Uri.https(
+      'api.github.com',
+      '/repos/$repoOwner/$repoName/releases',
+      {'per_page': '100'},
+    );
+    final res = await http
+        .get(
+          uri,
+          headers: {
+            'Accept': 'application/vnd.github+json',
+            'User-Agent': 'IPVE-updater',
+            'X-GitHub-Api-Version': '2022-11-28',
+          },
+        )
+        .timeout(const Duration(seconds: 20));
     if (res.statusCode != 200) {
       throw Exception('GitHub respondió ${res.statusCode}');
     }
@@ -136,25 +160,29 @@ class UpdateService {
           main = a;
           ver = m.group(1);
           build = int.parse(m.group(2)!);
-        } else if (Platform.isWindows && m.group(3) == 'windows-x64-setup.exe') {
+        } else if (Platform.isWindows &&
+            m.group(3) == 'windows-x64-setup.exe') {
           setup = a;
         }
       }
       if (main == null || ver == null || build == null) continue;
-      out.add(ReleaseInfo(
-        tag: r['tag_name'] as String,
-        title: (r['name'] as String?) ?? r['tag_name'] as String,
-        body: (r['body'] as String?) ?? '',
-        prerelease: r['prerelease'] == true,
-        publishedAt: DateTime.tryParse(r['published_at'] ?? '') ?? DateTime.now(),
-        version: ver,
-        build: build,
-        assetName: main['name'] as String,
-        assetUrl: main['browser_download_url'] as String,
-        assetSize: (main['size'] as num?)?.toInt() ?? 0,
-        setupUrl: setup?['browser_download_url'] as String?,
-        setupSize: (setup?['size'] as num?)?.toInt(),
-      ));
+      out.add(
+        ReleaseInfo(
+          tag: r['tag_name'] as String,
+          title: (r['name'] as String?) ?? r['tag_name'] as String,
+          body: (r['body'] as String?) ?? '',
+          prerelease: r['prerelease'] == true,
+          publishedAt:
+              DateTime.tryParse(r['published_at'] ?? '') ?? DateTime.now(),
+          version: ver,
+          build: build,
+          assetName: main['name'] as String,
+          assetUrl: main['browser_download_url'] as String,
+          assetSize: (main['size'] as num?)?.toInt() ?? 0,
+          setupUrl: setup?['browser_download_url'] as String?,
+          setupSize: (setup?['size'] as num?)?.toInt(),
+        ),
+      );
     }
     out.sort((a, b) => b.build.compareTo(a.build));
     return out;
@@ -163,9 +191,14 @@ class UpdateService {
   /// Última release del [channel] más nueva que [current], o null.
   /// En el canal dev se incluyen también las stable (una stable es siempre
   /// una opción válida para quien sigue dev).
-  static ReleaseInfo? newest(List<ReleaseInfo> all, UpdateChannel channel, AppVersion current) {
+  static ReleaseInfo? newest(
+    List<ReleaseInfo> all,
+    UpdateChannel channel,
+    AppVersion current,
+  ) {
     final candidates = all.where(
-        (r) => channel == UpdateChannel.dev || r.channel == UpdateChannel.stable);
+      (r) => channel == UpdateChannel.dev || r.channel == UpdateChannel.stable,
+    );
     final best = candidates.isEmpty ? null : candidates.first;
     if (best != null && best.build > current.build) return best;
     return null;
@@ -222,13 +255,19 @@ class UpdateService {
       try {
         await nativeChannel.invokeMethod('requestNotifications');
       } catch (_) {}
-      final file = await download(release.assetUrl, release.assetName, onProgress,
-          expectedSize: release.assetSize);
+      final file = await download(
+        release.assetUrl,
+        release.assetName,
+        onProgress,
+        expectedSize: release.assetSize,
+      );
       final isDowngrade = release.build < current.build;
       if (isDowngrade) {
         // Android no permite instalar un versionCode menor sin desinstalar.
-        await nativeChannel.invokeMethod('saveToDownloads',
-            {'path': file.path, 'name': release.assetName});
+        await nativeChannel.invokeMethod('saveToDownloads', {
+          'path': file.path,
+          'name': release.assetName,
+        });
         return InstallOutcome.downgradeSaved;
       }
       final ok = await nativeChannel.invokeMethod<bool>('canInstall') ?? false;
@@ -244,44 +283,50 @@ class UpdateService {
       final installed = File(p.join(exeDir, 'unins000.exe')).existsSync();
       if (installed && release.setupUrl != null) {
         final setup = await download(
-            release.setupUrl!, p.basename(Uri.parse(release.setupUrl!).path), onProgress,
-            expectedSize: release.setupSize);
-        onStage?.call('Instalando… IPVE se reabrirá sola');
-        await Process.start(
-          setup.path,
-          const [
-            '/VERYSILENT',
-            '/SP-',
-            '/NOCANCEL',
-            '/SUPPRESSMSGBOXES',
-            '/NORESTART',
-            '/CLOSEAPPLICATIONS',
-            '/RESTARTAPPLICATIONS',
-          ],
-          mode: ProcessStartMode.detached,
+          release.setupUrl!,
+          p.basename(Uri.parse(release.setupUrl!).path),
+          onProgress,
+          expectedSize: release.setupSize,
         );
+        onStage?.call('Instalando… IPVE se reabrirá sola');
+        await Process.start(setup.path, const [
+          '/VERYSILENT',
+          '/SP-',
+          '/NOCANCEL',
+          '/SUPPRESSMSGBOXES',
+          '/NORESTART',
+          '/CLOSEAPPLICATIONS',
+          '/RESTARTAPPLICATIONS',
+        ], mode: ProcessStartMode.detached);
         exit(0);
       }
       // Versión portable: se reemplazan los archivos con un script externo.
-      final zip = await download(release.assetUrl, release.assetName, onProgress,
-          expectedSize: release.assetSize);
+      final zip = await download(
+        release.assetUrl,
+        release.assetName,
+        onProgress,
+        expectedSize: release.assetSize,
+      );
       final script = File(p.join(zip.parent.path, 'ipve_update.ps1'));
       await script.writeAsString(_portableScript);
       onStage?.call('Aplicando actualización… IPVE se reabrirá sola');
-      await Process.start(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-ExecutionPolicy', 'Bypass',
-          '-WindowStyle', 'Hidden',
-          '-File', script.path,
-          '-ProcId', '$pid',
-          '-Zip', zip.path,
-          '-Dir', exeDir,
-          '-Exe', Platform.resolvedExecutable,
-        ],
-        mode: ProcessStartMode.detached,
-      );
+      await Process.start('powershell.exe', [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-WindowStyle',
+        'Hidden',
+        '-File',
+        script.path,
+        '-ProcId',
+        '$pid',
+        '-Zip',
+        zip.path,
+        '-Dir',
+        exeDir,
+        '-Exe',
+        Platform.resolvedExecutable,
+      ], mode: ProcessStartMode.detached);
       exit(0);
     }
     throw UnsupportedError('Plataforma no soportada');

@@ -7,6 +7,10 @@ import 'ui/theme.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  // Límite de caché de imágenes (miniaturas, ondas): evita crecer sin control.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 120
+    ..maximumSizeBytes = 48 << 20;
   runApp(const IpveApp());
 }
 

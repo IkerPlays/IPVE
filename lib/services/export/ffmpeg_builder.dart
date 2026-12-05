@@ -39,9 +39,11 @@ List<double> _atempoChain(double speed) {
 String colorFilters(Adjustments a) {
   final f = <String>[];
   if (a.brightness != 0 || a.contrast != 0 || a.saturation != 0) {
-    f.add('eq=brightness=${_s(a.brightness * 0.5)}'
-        ':contrast=${_s(1 + a.contrast)}'
-        ':saturation=${_s(1 + a.saturation)}');
+    f.add(
+      'eq=brightness=${_s(a.brightness * 0.5)}'
+      ':contrast=${_s(1 + a.contrast)}'
+      ':saturation=${_s(1 + a.saturation)}',
+    );
   }
   switch (a.preset) {
     case FilterPreset.none:
@@ -49,9 +51,13 @@ String colorFilters(Adjustments a) {
     case FilterPreset.bw:
       f.add('hue=s=0');
     case FilterPreset.sepia:
-      f.add('colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131');
+      f.add(
+        'colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131',
+      );
     case FilterPreset.vintage:
-      f.add('colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131');
+      f.add(
+        'colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131',
+      );
       f.add('vignette=PI/5');
     case FilterPreset.cool:
       f.add('colorbalance=rs=-0.08:gs=0:bs=0.14');
@@ -115,22 +121,29 @@ FfmpegJob buildFfmpegJob({
   }
   final audioBase = project.clips.length;
   final audios = project.audios
-      .where((a) => !project.isHidden('a${a.track}') && !project.isMuted('a${a.track}'))
+      .where(
+        (a) =>
+            !project.isHidden('a${a.track}') && !project.isMuted('a${a.track}'),
+      )
       .toList();
   for (final a in audios) {
     args.addAll(['-i', a.path]);
   }
-  final overlays = (project.overlays
-          .where((o) => !project.isHidden('o${o.track}'))
-          .toList()
+  final overlays =
+      (project.overlays.where((o) => !project.isHidden('o${o.track}')).toList()
         ..sort((a, b) => a.track.compareTo(b.track)));
   final overlayBase = audioBase + audios.length;
   for (final o in overlays) {
     if (o.kind == ClipKind.image) {
       args.addAll([
-        '-loop', '1', '-framerate', '$fps',
-        '-t', _s(o.durationMs / 1000),
-        '-i', o.path,
+        '-loop',
+        '1',
+        '-framerate',
+        '$fps',
+        '-t',
+        _s(o.durationMs / 1000),
+        '-i',
+        o.path,
       ]);
     } else {
       args.addAll(['-i', o.path]);
@@ -177,8 +190,10 @@ FfmpegJob buildFfmpegJob({
       v.add('fade=t=in:st=0:d=${_s(c.fadeInMs / 1000)}');
     }
     if (c.fadeOutMs > 0) {
-      v.add('fade=t=out:st=${_s((durS - c.fadeOutMs / 1000).clamp(0, durS))}'
-          ':d=${_s(c.fadeOutMs / 1000)}');
+      v.add(
+        'fade=t=out:st=${_s((durS - c.fadeOutMs / 1000).clamp(0, durS))}'
+        ':d=${_s(c.fadeOutMs / 1000)}',
+      );
     }
     v.add('format=yuv420p');
     v.add('setpts=PTS-STARTPTS');
@@ -190,8 +205,10 @@ FfmpegJob buildFfmpegJob({
         'atrim=start=${_s(c.inMs / 1000)}:end=${_s(c.outMs / 1000)}',
         'asetpts=PTS-STARTPTS',
         for (final t in _atempoChain(c.speed)) 'atempo=${_s(t)}',
-        if (project.isMuted('v')) 'volume=0'
-        else if (c.volume != 1) 'volume=${_s(c.volume)}',
+        if (project.isMuted('v'))
+          'volume=0'
+        else if (c.volume != 1)
+          'volume=${_s(c.volume)}',
         if (c.fadeInMs > 0) 'afade=t=in:st=0:d=${_s(c.fadeInMs / 1000)}',
         if (c.fadeOutMs > 0)
           'afade=t=out:st=${_s((durS - c.fadeOutMs / 1000).clamp(0, durS))}'
@@ -202,8 +219,10 @@ FfmpegJob buildFfmpegJob({
       ];
       g.add('[$i:a]${a.join(',')}[a$i]');
     } else {
-      g.add('anullsrc=r=48000:cl=stereo:d=${_s(durS)},'
-          'aformat=sample_fmts=fltp:channel_layouts=stereo[a$i]');
+      g.add(
+        'anullsrc=r=48000:cl=stereo:d=${_s(durS)},'
+        'aformat=sample_fmts=fltp:channel_layouts=stereo[a$i]',
+      );
     }
   }
 
@@ -222,8 +241,10 @@ FfmpegJob buildFfmpegJob({
       final outA = last ? 'acat' : 'ax$i';
       if (ov > 0) {
         final t = project.clips[i - 1].transition;
-        g.add('[$curV][v$i]xfade=transition=$t:duration=${_s(ov / 1000)}'
-            ':offset=${_s((lenMs - ov) / 1000)}[$outV]');
+        g.add(
+          '[$curV][v$i]xfade=transition=$t:duration=${_s(ov / 1000)}'
+          ':offset=${_s((lenMs - ov) / 1000)}[$outV]',
+        );
         g.add('[$curA][a$i]acrossfade=d=${_s(ov / 1000)}:c1=tri:c2=tri[$outA]');
         lenMs += project.clips[i].durationMs - ov;
       } else {
@@ -260,15 +281,22 @@ FfmpegJob buildFfmpegJob({
     ];
     g.add('[$idx:v]${chain.join(',')}[ov$k]');
     final next = 'vo$k';
-    g.add("[$vLabel][ov$k]overlay=x=${o.keys.length >= 2 ? "'$w*(${keyframeExpr(o.keys, o.startMs, KeyProp.x)})-w/2'" : '${_s(w * o.x)}-w/2'}:y=${o.keys.length >= 2 ? "'$h*(${keyframeExpr(o.keys, o.startMs, KeyProp.y)})-h/2'" : '${_s(h * o.y)}-h/2'}"
-        ":format=auto:eof_action=pass"
-        ":enable='between(t,${_s(o.startMs / 1000)},${_s(o.endMs / 1000)})'[$next]");
+    g.add(
+      "[$vLabel][ov$k]overlay=x=${o.keys.length >= 2 ? "'$w*(${keyframeExpr(o.keys, o.startMs, KeyProp.x)})-w/2'" : '${_s(w * o.x)}-w/2'}:y=${o.keys.length >= 2 ? "'$h*(${keyframeExpr(o.keys, o.startMs, KeyProp.y)})-h/2'" : '${_s(h * o.y)}-h/2'}"
+      ":format=auto:eof_action=pass"
+      ":enable='between(t,${_s(o.startMs / 1000)},${_s(o.endMs / 1000)})'[$next]",
+    );
     vLabel = next;
-    if (o.kind == ClipKind.video && o.hasAudio && o.volume > 0 && !project.isMuted('o${o.track}')) {
-      g.add('[$idx:a]atrim=start=${_s(o.inMs / 1000)}:end=${_s(o.outMs / 1000)},'
-          'asetpts=PTS-STARTPTS,volume=${_s(o.volume)},aresample=48000,'
-          'aformat=sample_fmts=fltp:channel_layouts=stereo,'
-          'adelay=${o.startMs}|${o.startMs}[oa$k]');
+    if (o.kind == ClipKind.video &&
+        o.hasAudio &&
+        o.volume > 0 &&
+        !project.isMuted('o${o.track}')) {
+      g.add(
+        '[$idx:a]atrim=start=${_s(o.inMs / 1000)}:end=${_s(o.outMs / 1000)},'
+        'asetpts=PTS-STARTPTS,volume=${_s(o.volume)},aresample=48000,'
+        'aformat=sample_fmts=fltp:channel_layouts=stereo,'
+        'adelay=${o.startMs}|${o.startMs}[oa$k]',
+      );
       overlayAudio.add('oa$k');
     }
   }
@@ -285,12 +313,14 @@ FfmpegJob buildFfmpegJob({
     final box = t.box
         ? ':box=1:boxcolor=black@0.55:boxborderw=${(fontSize * 0.25).round()}'
         : '';
-    g.add("[$vLabel]drawtext=fontfile='${escapeFilterPath(fontFile)}'"
-        ":textfile='${escapeFilterPath(tf)}':expansion=none"
-        ':fontsize=$fontSize:fontcolor=${_hexColor(t.color)}'
-        ':x=(w*${_s(t.x)}-text_w/2):y=(h*${_s(t.y)}-text_h/2)'
-        "$box:enable='between(t,${_s(t.startMs / 1000)},${_s(t.endMs / 1000)})'"
-        '[$next]');
+    g.add(
+      "[$vLabel]drawtext=fontfile='${escapeFilterPath(fontFile)}'"
+      ":textfile='${escapeFilterPath(tf)}':expansion=none"
+      ':fontsize=$fontSize:fontcolor=${_hexColor(t.color)}'
+      ':x=(w*${_s(t.x)}-text_w/2):y=(h*${_s(t.y)}-text_h/2)'
+      "$box:enable='between(t,${_s(t.startMs / 1000)},${_s(t.endMs / 1000)})'"
+      '[$next]',
+    );
     vLabel = next;
   }
   g.add('[$vLabel]null[vout]');
@@ -301,15 +331,19 @@ FfmpegJob buildFfmpegJob({
   for (var k = 0; k < audios.length; k++) {
     final a = audios[k];
     final idx = audioBase + k;
-    g.add('[$idx:a]atrim=start=${_s(a.inMs / 1000)}:end=${_s(a.outMs / 1000)},'
-        'asetpts=PTS-STARTPTS,volume=${_s(a.volume)},aresample=48000,'
-        'aformat=sample_fmts=fltp:channel_layouts=stereo,'
-        'adelay=${a.startMs}|${a.startMs}[m$k]');
+    g.add(
+      '[$idx:a]atrim=start=${_s(a.inMs / 1000)}:end=${_s(a.outMs / 1000)},'
+      'asetpts=PTS-STARTPTS,volume=${_s(a.volume)},aresample=48000,'
+      'aformat=sample_fmts=fltp:channel_layouts=stereo,'
+      'adelay=${a.startMs}|${a.startMs}[m$k]',
+    );
     mixIn.add('m$k');
   }
   if (mixIn.isNotEmpty) {
-    g.add('[acat]${mixIn.map((e) => '[$e]').join()}amix=inputs=${mixIn.length + 1}'
-        ':normalize=0:duration=longest:dropout_transition=0[aout]');
+    g.add(
+      '[acat]${mixIn.map((e) => '[$e]').join()}amix=inputs=${mixIn.length + 1}'
+      ':normalize=0:duration=longest:dropout_transition=0[aout]',
+    );
     aLabel = 'aout';
   }
   if (aLabel == 'acat') {
@@ -350,37 +384,57 @@ FfmpegJob buildFfmpegJob({
 }
 
 List<String> _videoEncoderArgs(
-    ExportSettings s, EncoderChoice enc, int w, int h) {
+  ExportSettings s,
+  EncoderChoice enc,
+  int w,
+  int h,
+) {
   final br = s.bitrate(w, h, enc.codec);
   final maxr = (br * 1.5).round();
   final tag = enc.codec == VideoCodec.hevc ? ['-tag:v', 'hvc1'] : <String>[];
   switch (enc.family) {
     case 'nvenc':
       return [
-        '-c:v', enc.name,
-        '-preset', 'p5',
-        '-rc', 'vbr',
-        '-b:v', '$br',
-        '-maxrate', '$maxr',
-        '-bufsize', '${br * 2}',
-        '-spatial-aq', '1',
+        '-c:v',
+        enc.name,
+        '-preset',
+        'p5',
+        '-rc',
+        'vbr',
+        '-b:v',
+        '$br',
+        '-maxrate',
+        '$maxr',
+        '-bufsize',
+        '${br * 2}',
+        '-spatial-aq',
+        '1',
         ...tag,
       ];
     case 'qsv':
       return [
-        '-c:v', enc.name,
-        '-preset', 'medium',
-        '-b:v', '$br',
-        '-maxrate', '$maxr',
+        '-c:v',
+        enc.name,
+        '-preset',
+        'medium',
+        '-b:v',
+        '$br',
+        '-maxrate',
+        '$maxr',
         ...tag,
       ];
     case 'amf':
       return [
-        '-c:v', enc.name,
-        '-quality', 'quality',
-        '-rc', 'vbr_peak',
-        '-b:v', '$br',
-        '-maxrate', '$maxr',
+        '-c:v',
+        enc.name,
+        '-quality',
+        'quality',
+        '-rc',
+        'vbr_peak',
+        '-b:v',
+        '$br',
+        '-maxrate',
+        '$maxr',
         ...tag,
       ];
     default:
@@ -391,12 +445,19 @@ List<String> _videoEncoderArgs(
         Quality.max => enc.codec == VideoCodec.hevc ? 20 : 16,
       };
       return [
-        '-c:v', enc.name,
-        '-preset', 'medium',
-        '-crf', '$crf',
-        '-threads', '0',
+        '-c:v',
+        enc.name,
+        '-preset',
+        'medium',
+        '-crf',
+        '$crf',
+        '-threads',
+        '0',
         ...tag,
-        if (enc.codec == VideoCodec.hevc) ...['-x265-params', 'log-level=error'],
+        if (enc.codec == VideoCodec.hevc) ...[
+          '-x265-params',
+          'log-level=error',
+        ],
       ];
   }
 }

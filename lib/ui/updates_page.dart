@@ -57,22 +57,26 @@ class _UpdatesPageState extends State<UpdatesPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(isDowngrade ? 'Instalar versión anterior' : 'Instalar ${r.label}'),
+        title: Text(
+          isDowngrade ? 'Instalar versión anterior' : 'Instalar ${r.label}',
+        ),
         content: Text(
           isDowngrade && Platform.isAndroid
               ? 'Android no permite bajar de versión sin desinstalar antes.\n\n'
-                  'Se descargará el APK de ${r.label} a la carpeta Descargas y '
-                  'se abrirá el desinstalador. Después instala el APK descargado. '
-                  'Tus proyectos guardados en la app se perderán al desinstalar.'
+                    'Se descargará el APK de ${r.label} a la carpeta Descargas y '
+                    'se abrirá el desinstalador. Después instala el APK descargado. '
+                    'Tus proyectos guardados en la app se perderán al desinstalar.'
               : '¿Descargar e instalar ${r.label}? La app se reiniciará.',
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Continuar')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Continuar'),
+          ),
         ],
       ),
     );
@@ -82,17 +86,24 @@ class _UpdatesPageState extends State<UpdatesPage> {
       _progress = 0;
     });
     try {
-      final out = await UpdateService.install(r, cur, (p) {
-        if (mounted) setState(() => _progress = p);
-      }, onStage: (s) {
-        if (mounted) setState(() => _stage = s);
-      });
+      final out = await UpdateService.install(
+        r,
+        cur,
+        (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+        onStage: (s) {
+          if (mounted) setState(() => _stage = s);
+        },
+      );
       if (!mounted) return;
       switch (out) {
         case InstallOutcome.started:
           break;
         case InstallOutcome.needsPermission:
-          _snack('Permite instalar apps desconocidas para IPVE y vuelve a pulsar Instalar.');
+          _snack(
+            'Permite instalar apps desconocidas para IPVE y vuelve a pulsar Instalar.',
+          );
         case InstallOutcome.downgradeSaved:
           _snack('APK guardado en Descargas. Desinstala IPVE e instálalo.');
           await UpdateService.openAndroidUninstall();
@@ -104,8 +115,8 @@ class _UpdatesPageState extends State<UpdatesPage> {
     }
   }
 
-  void _snack(String m) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(m)));
+  void _snack(String m) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   @override
   Widget build(BuildContext context) {
@@ -144,19 +155,23 @@ class _UpdatesPageState extends State<UpdatesPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Canal de actualizaciones',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  const Text(
+                    'Canal de actualizaciones',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   const SizedBox(height: 8),
                   SegmentedButton<UpdateChannel>(
                     segments: const [
                       ButtonSegment(
-                          value: UpdateChannel.stable,
-                          label: Text('Stable'),
-                          icon: Icon(Icons.verified_outlined)),
+                        value: UpdateChannel.stable,
+                        label: Text('Stable'),
+                        icon: Icon(Icons.verified_outlined),
+                      ),
                       ButtonSegment(
-                          value: UpdateChannel.dev,
-                          label: Text('Dev'),
-                          icon: Icon(Icons.science_outlined)),
+                        value: UpdateChannel.dev,
+                        label: Text('Dev'),
+                        icon: Icon(Icons.science_outlined),
+                      ),
                     ],
                     selected: {_channel},
                     onSelectionChanged: (s) async {
@@ -190,23 +205,35 @@ class _UpdatesPageState extends State<UpdatesPage> {
               color: kAccent.withValues(alpha: 0.12),
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_stage ?? 'Descargando… ${(_progress * 100).round()}%'),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                      value: _stage != null ? null : (_progress > 0 ? _progress : null)),
-                ]),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _stage ?? 'Descargando… ${(_progress * 100).round()}%',
+                    ),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: _stage != null
+                          ? null
+                          : (_progress > 0 ? _progress : null),
+                    ),
+                  ],
+                ),
               ),
             ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: Colors.redAccent),
+              ),
             )
           else if (releases == null)
             const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()))
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            )
           else ...[
             if (latest != null)
               Card(
@@ -230,8 +257,10 @@ class _UpdatesPageState extends State<UpdatesPage> {
               ),
             const Padding(
               padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
-              child: Text('Todas las versiones',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              child: Text(
+                'Todas las versiones',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              ),
             ),
             for (final r in shown!)
               _ReleaseTile(
@@ -245,8 +274,10 @@ class _UpdatesPageState extends State<UpdatesPage> {
             if (shown.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text('Aún no hay versiones publicadas para este canal.',
-                    style: TextStyle(color: Colors.white54)),
+                child: Text(
+                  'Aún no hay versiones publicadas para este canal.',
+                  style: TextStyle(color: Colors.white54),
+                ),
               ),
           ],
         ],
@@ -283,27 +314,35 @@ class _ReleaseTile extends StatelessWidget {
       child: ExpansionTile(
         shape: const Border(),
         collapsedShape: const Border(),
-        leading: Icon(release.prerelease ? Icons.science_outlined : Icons.verified,
-            color: release.prerelease ? kAccent2 : kAccent),
+        leading: Icon(
+          release.prerelease ? Icons.science_outlined : Icons.verified,
+          color: release.prerelease ? kAccent2 : kAccent,
+        ),
         title: Text(release.label),
         subtitle: Text(
-            '${release.prerelease ? 'Dev' : 'Stable'} · $date · ${(release.assetSize / 1048576).toStringAsFixed(0)} MB'),
+          '${release.prerelease ? 'Dev' : 'Stable'} · $date · ${(release.assetSize / 1048576).toStringAsFixed(0)} MB',
+        ),
         trailing: busy
             ? SizedBox(
                 width: 40,
                 height: 40,
-                child: CircularProgressIndicator(value: progress > 0 ? progress : null))
+                child: CircularProgressIndicator(
+                  value: progress > 0 ? progress : null,
+                ),
+              )
             : isCurrent
-                ? const Chip(label: Text('Instalada'))
-                : TextButton(
-                    onPressed: disabled ? null : onInstall,
-                    child: Text(isOlder ? 'Volver' : 'Instalar'),
-                  ),
+            ? const Chip(label: Text('Instalada'))
+            : TextButton(
+                onPressed: disabled ? null : onInstall,
+                child: Text(isOlder ? 'Volver' : 'Instalar'),
+              ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         expandedAlignment: Alignment.centerLeft,
         children: [
-          Text(release.body.trim().isEmpty ? 'Sin notas.' : release.body.trim(),
-              style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          Text(
+            release.body.trim().isEmpty ? 'Sin notas.' : release.body.trim(),
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          ),
         ],
       ),
     );

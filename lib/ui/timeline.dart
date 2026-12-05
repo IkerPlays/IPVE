@@ -69,7 +69,9 @@ class _TimelineState extends State<Timeline> {
     final off = _hScroll.offset;
     final vw = _hScroll.position.viewportDimension;
     if (x > off + vw - 40 || x < off) {
-      _hScroll.jumpTo((x - 80).clamp(0, _hScroll.position.maxScrollExtent).toDouble());
+      _hScroll.jumpTo(
+        (x - 80).clamp(0, _hScroll.position.maxScrollExtent).toDouble(),
+      );
     }
   }
 
@@ -111,7 +113,9 @@ class _TimelineState extends State<Timeline> {
           onPointerSignal: (e) {
             if (e is PointerScrollEvent &&
                 HardwareKeyboard.instance.isControlPressed) {
-              ed.setZoom(ed.pxPerSecond * (e.scrollDelta.dy < 0 ? 1.15 : 1 / 1.15));
+              ed.setZoom(
+                ed.pxPerSecond * (e.scrollDelta.dy < 0 ? 1.15 : 1 / 1.15),
+              );
             }
           },
           child: GestureDetector(
@@ -170,8 +174,10 @@ class _TimelineState extends State<Timeline> {
                 tooltip: ed.snapEnabled ? 'Imán activado' : 'Imán desactivado',
                 visualDensity: VisualDensity.compact,
                 iconSize: 16,
-                icon: Icon(Icons.align_horizontal_center,
-                    color: ed.snapEnabled ? kAccent : Colors.white38),
+                icon: Icon(
+                  Icons.align_horizontal_center,
+                  color: ed.snapEnabled ? kAccent : Colors.white38,
+                ),
                 onPressed: () {
                   ed.snapEnabled = !ed.snapEnabled;
                   ed.touch();
@@ -204,11 +210,13 @@ class _TimelineState extends State<Timeline> {
                       content: TextField(controller: ctl, autofocus: true),
                       actions: [
                         TextButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            child: const Text('Cancelar')),
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Cancelar'),
+                        ),
                         FilledButton(
-                            onPressed: () => Navigator.pop(ctx, ctl.text),
-                            child: const Text('Aceptar')),
+                          onPressed: () => Navigator.pop(ctx, ctl.text),
+                          child: const Text('Aceptar'),
+                        ),
                       ],
                     ),
                   );
@@ -223,7 +231,12 @@ class _TimelineState extends State<Timeline> {
 
   // ---- Contenido ----------------------------------------------------------
 
-  Widget _content(Project p, double w, List<String> rows, double Function(String) rowTop) {
+  Widget _content(
+    Project p,
+    double w,
+    List<String> rows,
+    double Function(String) rowTop,
+  ) {
     return Stack(
       children: [
         // Fondo de filas
@@ -261,7 +274,9 @@ class _TimelineState extends State<Timeline> {
             behavior: HitTestBehavior.opaque,
             onTapDown: (d) => _scrub(d.localPosition.dx),
             onHorizontalDragUpdate: (d) => _scrub(d.localPosition.dx),
-            child: CustomPaint(painter: _RulerPainter(pps: pps, width: w, fps: p.fps)),
+            child: CustomPaint(
+              painter: _RulerPainter(pps: pps, width: w, fps: p.fps),
+            ),
           ),
         ),
         for (final m in p.markers)
@@ -328,7 +343,9 @@ class _TimelineState extends State<Timeline> {
               }
               final newLen = e - s;
               if (o.kind == ClipKind.video) {
-                o.outMs = (o.inMs + newLen).clamp(o.inMs + 100, o.sourceDurationMs).toInt();
+                o.outMs = (o.inMs + newLen)
+                    .clamp(o.inMs + 100, o.sourceDurationMs)
+                    .toInt();
               } else {
                 o.outMs = o.inMs + newLen;
               }
@@ -353,7 +370,9 @@ class _TimelineState extends State<Timeline> {
                 height: 22,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: p.clips[i].transition == 'none' ? Colors.black54 : kAccent2,
+                  color: p.clips[i].transition == 'none'
+                      ? Colors.black54
+                      : kAccent2,
                   border: Border.all(color: Colors.white54),
                 ),
                 child: const Icon(Icons.swap_horiz, size: 14),
@@ -385,8 +404,11 @@ class _TimelineState extends State<Timeline> {
             setRange: (s, e) {
               final dIn = s - a.startMs;
               a.startMs = s;
-              if (dIn != 0) a.inMs = (a.inMs + dIn).clamp(0, a.outMs - 100).toInt();
-              a.outMs = (a.inMs + (e - s)).clamp(a.inMs + 100, a.sourceDurationMs).toInt();
+              if (dIn != 0)
+                a.inMs = (a.inMs + dIn).clamp(0, a.outMs - 100).toInt();
+              a.outMs = (a.inMs + (e - s))
+                  .clamp(a.inMs + 100, a.sourceDurationMs)
+                  .toInt();
             },
             onTap: () => ed.select(SelectionType.audio, a.id),
             minLen: 200,
@@ -400,7 +422,14 @@ class _TimelineState extends State<Timeline> {
             left: _x(ms) - 1,
             top: 0,
             bottom: 0,
-            child: IgnorePointer(child: Container(width: 2, color: Colors.white)),
+            child: IgnorePointer(
+              child: Container(
+                width: 2,
+                decoration: BoxDecoration(color: Colors.white, boxShadow: [
+                  BoxShadow(color: kAccent.withValues(alpha: 0.5), blurRadius: 4),
+                ]),
+              ),
+            ),
           ),
         ),
       ],
@@ -417,39 +446,41 @@ class _TimelineState extends State<Timeline> {
       top: top - (dragging ? 4 : 0),
       width: c.durationMs * pps,
       height: _rowH,
-      child: _ClipBox(
-        editor: ed,
-        clip: c,
-        index: i,
-        pps: pps,
-        selected: ed.selection.id == c.id || ed.multi.contains(c.id),
-        locked: p.isLocked('v'),
-        dragging: dragging,
-        onDragStart: () => setState(() {
-          _dragId = c.id;
-          _dragDx = 0;
-        }),
-        onDragUpdate: (dx) => setState(() => _dragDx = dx),
-        onDragEnd: () {
-          // Posición destino según el centro del clip arrastrado.
-          final center = _x(start) + _dragDx + c.durationMs * pps / 2;
-          var target = i;
-          final others = <int>[
-            for (var k = 0; k < p.clips.length; k++)
-              if (k != i) k,
-          ];
-          var pos = 0;
-          for (final k in others) {
-            final mid = _x(p.clipStart(k)) + p.clips[k].durationMs * pps / 2;
-            if (center > mid) pos++;
-          }
-          target = pos;
-          setState(() {
-            _dragId = null;
+      child: RepaintBoundary(
+        child: _ClipBox(
+          editor: ed,
+          clip: c,
+          index: i,
+          pps: pps,
+          selected: ed.selection.id == c.id || ed.multi.contains(c.id),
+          locked: p.isLocked('v'),
+          dragging: dragging,
+          onDragStart: () => setState(() {
+            _dragId = c.id;
             _dragDx = 0;
-          });
-          ed.reorderClip(i, target);
-        },
+          }),
+          onDragUpdate: (dx) => setState(() => _dragDx = dx),
+          onDragEnd: () {
+            // Posición destino según el centro del clip arrastrado.
+            final center = _x(start) + _dragDx + c.durationMs * pps / 2;
+            var target = i;
+            final others = <int>[
+              for (var k = 0; k < p.clips.length; k++)
+                if (k != i) k,
+            ];
+            var pos = 0;
+            for (final k in others) {
+              final mid = _x(p.clipStart(k)) + p.clips[k].durationMs * pps / 2;
+              if (center > mid) pos++;
+            }
+            target = pos;
+            setState(() {
+              _dragId = null;
+              _dragDx = 0;
+            });
+            ed.reorderClip(i, target);
+          },
+        ),
       ),
     );
   }
@@ -475,15 +506,15 @@ class _TrackHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget btn(IconData i, bool on, VoidCallback f, String tip) => Tooltip(
-          message: tip,
-          child: InkWell(
-            onTap: f,
-            child: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Icon(i, size: 15, color: on ? kAccent : Colors.white38),
-            ),
-          ),
-        );
+      message: tip,
+      child: InkWell(
+        onTap: f,
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Icon(i, size: 15, color: on ? kAccent : Colors.white38),
+        ),
+      ),
+    );
     return Container(
       color: kPanelHi,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -492,19 +523,38 @@ class _TrackHeader extends StatelessWidget {
         children: [
           GestureDetector(
             onTap: onRename,
-            child: Text(name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            ),
           ),
           const Spacer(),
-          Row(children: [
-            if (canMute)
-              btn(muted ? Icons.volume_off : Icons.volume_up, muted, onMute, 'Silenciar'),
-            btn(locked ? Icons.lock : Icons.lock_open, locked, onLock, 'Bloquear'),
-            if (canHide)
-              btn(hidden ? Icons.visibility_off : Icons.visibility, hidden, onHide, 'Ocultar'),
-          ]),
+          Row(
+            children: [
+              if (canMute)
+                btn(
+                  muted ? Icons.volume_off : Icons.volume_up,
+                  muted,
+                  onMute,
+                  'Silenciar',
+                ),
+              btn(
+                locked ? Icons.lock : Icons.lock_open,
+                locked,
+                onLock,
+                'Bloquear',
+              ),
+              if (canHide)
+                btn(
+                  hidden ? Icons.visibility_off : Icons.visibility,
+                  hidden,
+                  onHide,
+                  'Ocultar',
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -519,8 +569,22 @@ class _RulerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF12131A));
-    final steps = [100, 250, 500, 1000, 2000, 5000, 10000, 30000, 60000, 300000];
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF12131A),
+    );
+    final steps = [
+      100,
+      250,
+      500,
+      1000,
+      2000,
+      5000,
+      10000,
+      30000,
+      60000,
+      300000,
+    ];
     var step = steps.last;
     for (final s in steps) {
       if (s * pps >= 70) {
@@ -533,11 +597,16 @@ class _RulerPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (var ms = 0; _pad + ms * pps < size.width; ms += step) {
       final x = _pad + ms * pps;
-      canvas.drawLine(Offset(x, size.height - 8), Offset(x, size.height), paint);
+      canvas.drawLine(
+        Offset(x, size.height - 8),
+        Offset(x, size.height),
+        paint,
+      );
       final tp = TextPainter(
         text: TextSpan(
-            text: formatMs(ms),
-            style: const TextStyle(fontSize: 10, color: Colors.white54)),
+          text: formatMs(ms),
+          style: const TextStyle(fontSize: 10, color: Colors.white54),
+        ),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(x + 3, size.height - 20));
@@ -592,36 +661,51 @@ class _ClipBoxState extends State<_ClipBox> {
       if (clip.thumbPath != null && File(clip.thumbPath!).existsSync()) {
         return Opacity(
           opacity: 0.6,
-          child: Image.file(File(clip.thumbPath!),
-              fit: BoxFit.cover,
-              repeat: ImageRepeat.repeatX,
-              alignment: Alignment.centerLeft,
-              height: _rowH),
+          child: Image.file(
+            File(clip.thumbPath!),
+            fit: BoxFit.cover,
+            repeat: ImageRepeat.repeatX,
+            alignment: Alignment.centerLeft,
+            cacheHeight: 96,
+            height: _rowH,
+          ),
         );
       }
       return const SizedBox();
     }
     final tileW = (_rowH * 16 / 9).clamp(40.0, 400.0).toDouble();
-    var n = (width / tileW).ceil().clamp(1, 60).toInt();
+    var n = (width / tileW).ceil().clamp(1, 30).toInt();
     final w = width / n;
     final srcLen = clip.sourceDurationMs == 0 ? 1 : clip.sourceDurationMs;
     return Opacity(
       opacity: 0.7,
-      child: Row(children: [
-        for (var k = 0; k < n; k++)
-          SizedBox(
-            width: w,
-            height: _rowH,
-            child: Builder(builder: (_) {
-              final frac = (k + 0.5) / n;
-              final t = clip.inMs + (clip.outMs - clip.inMs) * frac;
-              final idx = (t / srcLen * strip.length).floor().clamp(0, strip.length - 1).toInt();
-              return Image.file(File(strip[idx]),
-                  fit: BoxFit.cover, cacheHeight: 120, gaplessPlayback: true,
-                  errorBuilder: (_, _, _) => const SizedBox());
-            }),
-          ),
-      ]),
+      child: Row(
+        children: [
+          for (var k = 0; k < n; k++)
+            SizedBox(
+              width: w,
+              height: _rowH,
+              child: Builder(
+                builder: (_) {
+                  final frac = (k + 0.5) / n;
+                  final t = clip.inMs + (clip.outMs - clip.inMs) * frac;
+                  final idx = (t / srcLen * strip.length)
+                      .floor()
+                      .clamp(0, strip.length - 1)
+                      .toInt();
+                  return Image.file(
+                    File(strip[idx]),
+                    fit: BoxFit.cover,
+                    cacheHeight: 96,
+                    filterQuality: FilterQuality.low,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox(),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -641,8 +725,9 @@ class _ClipBoxState extends State<_ClipBox> {
           color: kVideoTrack,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-              color: widget.selected ? kAccent : Colors.white12,
-              width: widget.selected ? 2 : 1),
+            color: widget.selected ? kAccent : Colors.white12,
+            width: widget.selected ? 2 : 1,
+          ),
           boxShadow: widget.dragging
               ? const [BoxShadow(color: Colors.black54, blurRadius: 10)]
               : null,
@@ -654,7 +739,10 @@ class _ClipBoxState extends State<_ClipBox> {
             Positioned.fill(child: _tiles(width)),
             if (clip.hasAudio && ed.project.isMuted('v'))
               const Positioned(
-                  right: 18, bottom: 3, child: Icon(Icons.volume_off, size: 14)),
+                right: 18,
+                bottom: 3,
+                child: Icon(Icons.volume_off, size: 14),
+              ),
             Positioned(
               left: _handleW + 4,
               top: 4,
@@ -665,7 +753,10 @@ class _ClipBoxState extends State<_ClipBox> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                    fontSize: 11, color: Colors.white, shadows: [Shadow(blurRadius: 3)]),
+                  fontSize: 11,
+                  color: Colors.white,
+                  shadows: [Shadow(blurRadius: 3)],
+                ),
               ),
             ),
             if (widget.selected && !widget.locked) ...[
@@ -721,7 +812,11 @@ class _ClipBoxState extends State<_ClipBox> {
               right: Radius.circular(left ? 0 : 5),
             ),
           ),
-          child: const Icon(Icons.drag_indicator, size: 12, color: Colors.black),
+          child: const Icon(
+            Icons.drag_indicator,
+            size: 12,
+            color: Colors.black,
+          ),
         ),
       ),
     );
@@ -823,7 +918,8 @@ class _ItemBoxState extends State<_ItemBox> {
     } else {
       e = ed.snap((_e0 + _acc / pps).round(), excludeId: widget.id);
       e = e.clamp(s + widget.minLen, 1 << 30).toInt();
-      if (widget.maxLen != null) e = e.clamp(s + widget.minLen, s + widget.maxLen!).toInt();
+      if (widget.maxLen != null)
+        e = e.clamp(s + widget.minLen, s + widget.maxLen!).toInt();
     }
     widget.setRange(s, e);
     ed.touch();
@@ -834,22 +930,35 @@ class _ItemBoxState extends State<_ItemBox> {
       final span = (widget.waveOut - widget.waveIn).clamp(0.001, 1.0);
       final full = w / span;
       return ClipRect(
-        child: Stack(children: [
-          Positioned(
-            left: -widget.waveIn * full,
-            width: full,
-            top: 2,
-            bottom: 2,
-            child: Image.file(File(widget.wave!), fit: BoxFit.fill, opacity: const AlwaysStoppedAnimation(0.8)),
-          ),
-        ]),
+        child: Stack(
+          children: [
+            Positioned(
+              left: -widget.waveIn * full,
+              width: full,
+              top: 2,
+              bottom: 2,
+              child: Image.file(
+                File(widget.wave!),
+                fit: BoxFit.fill,
+                cacheWidth: 1600,
+                filterQuality: FilterQuality.low,
+                opacity: const AlwaysStoppedAnimation(0.8),
+              ),
+            ),
+          ],
+        ),
       );
     }
     if (widget.thumb != null && File(widget.thumb!).existsSync()) {
       return Opacity(
         opacity: 0.5,
-        child: Image.file(File(widget.thumb!),
-            fit: BoxFit.cover, repeat: ImageRepeat.repeatX, height: _rowH),
+        child: Image.file(
+          File(widget.thumb!),
+          fit: BoxFit.cover,
+          repeat: ImageRepeat.repeatX,
+          cacheHeight: 96,
+          height: _rowH,
+        ),
       );
     }
     return const SizedBox();
@@ -873,38 +982,57 @@ class _ItemBoxState extends State<_ItemBox> {
                   if (!widget.selected) widget.onTap();
                   _begin();
                 },
-          onHorizontalDragUpdate: widget.locked ? null : (d) => _move(d.delta.dx),
-          onHorizontalDragEnd: widget.locked ? null : (_) => ed.commit(label: 'Mover elemento'),
+          onHorizontalDragUpdate: widget.locked
+              ? null
+              : (d) => _move(d.delta.dx),
+          onHorizontalDragEnd: widget.locked
+              ? null
+              : (_) => ed.commit(label: 'Mover elemento'),
           child: Container(
             decoration: BoxDecoration(
               color: widget.color,
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
-                  color: widget.selected ? kAccent : Colors.white12,
-                  width: widget.selected ? 2 : 1),
+                color: widget.selected ? kAccent : Colors.white12,
+                width: widget.selected ? 2 : 1,
+              ),
             ),
             clipBehavior: Clip.none,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                    child: ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
-                        child: _background(w))),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(5),
+                    child: _background(w),
+                  ),
+                ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Row(children: [
-                    Icon(widget.muted ? Icons.volume_off : widget.icon,
-                        size: 14, color: Colors.white70),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(widget.label,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        widget.muted ? Icons.volume_off : widget.icon,
+                        size: 14,
+                        color: Colors.white70,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          widget.label,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 11, shadows: [Shadow(blurRadius: 3)])),
-                    ),
-                  ]),
+                            fontSize: 11,
+                            shadows: [Shadow(blurRadius: 3)],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 if (widget.selected && !widget.locked) ...[
                   _edge(true),
@@ -919,20 +1047,22 @@ class _ItemBoxState extends State<_ItemBox> {
   }
 
   Widget _edge(bool start) => Positioned(
-        left: start ? -6 : null,
-        right: start ? null : -6,
-        top: -3,
-        bottom: -3,
-        width: _handleW,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (_) => _begin(),
-          onHorizontalDragUpdate: (d) => _resize(d.delta.dx, start),
-          onHorizontalDragEnd: (_) => ed.commit(label: 'Recortar elemento'),
-          child: Container(
-            decoration: BoxDecoration(
-                color: kAccent, borderRadius: BorderRadius.circular(4)),
-          ),
+    left: start ? -6 : null,
+    right: start ? null : -6,
+    top: -3,
+    bottom: -3,
+    width: _handleW,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: (_) => _begin(),
+      onHorizontalDragUpdate: (d) => _resize(d.delta.dx, start),
+      onHorizontalDragEnd: (_) => ed.commit(label: 'Recortar elemento'),
+      child: Container(
+        decoration: BoxDecoration(
+          color: kAccent,
+          borderRadius: BorderRadius.circular(4),
         ),
-      );
+      ),
+    ),
+  );
 }

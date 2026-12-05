@@ -43,30 +43,42 @@ class Keyframe {
     this.curve = 'easeInOut',
   });
 
-  Keyframe copy() =>
-      Keyframe(ms: ms, x: x, y: y, scale: scale, opacity: opacity, curve: curve);
+  Keyframe copy() => Keyframe(
+    ms: ms,
+    x: x,
+    y: y,
+    scale: scale,
+    opacity: opacity,
+    curve: curve,
+  );
 
-  Map<String, dynamic> toJson() =>
-      {'ms': ms, 'x': x, 'y': y, 'scale': scale, 'opacity': opacity, 'curve': curve};
+  Map<String, dynamic> toJson() => {
+    'ms': ms,
+    'x': x,
+    'y': y,
+    'scale': scale,
+    'opacity': opacity,
+    'curve': curve,
+  };
 
   factory Keyframe.fromJson(Map<String, dynamic> j) => Keyframe(
-        ms: j['ms'] ?? 0,
-        x: (j['x'] ?? 0.5).toDouble(),
-        y: (j['y'] ?? 0.5).toDouble(),
-        scale: (j['scale'] ?? 1).toDouble(),
-        opacity: (j['opacity'] ?? 1).toDouble(),
-        curve: j['curve'] ?? 'easeInOut',
-      );
+    ms: j['ms'] ?? 0,
+    x: (j['x'] ?? 0.5).toDouble(),
+    y: (j['y'] ?? 0.5).toDouble(),
+    scale: (j['scale'] ?? 1).toDouble(),
+    opacity: (j['opacity'] ?? 1).toDouble(),
+    curve: j['curve'] ?? 'easeInOut',
+  );
 }
 
 enum KeyProp { x, y, scale, opacity }
 
 double _get(Keyframe k, KeyProp p) => switch (p) {
-      KeyProp.x => k.x,
-      KeyProp.y => k.y,
-      KeyProp.scale => k.scale,
-      KeyProp.opacity => k.opacity,
-    };
+  KeyProp.x => k.x,
+  KeyProp.y => k.y,
+  KeyProp.scale => k.scale,
+  KeyProp.opacity => k.opacity,
+};
 
 /// Valor de [prop] en el instante relativo [relMs]; null si no hay fotogramas.
 double? evalKeyframes(List<Keyframe> keys, int relMs, KeyProp prop) {
@@ -104,8 +116,12 @@ String _easeExpr(String curve, String u) {
 
 /// Expresión de FFmpeg (variable `t` en segundos absolutos) equivalente a
 /// [evalKeyframes]. [startMs] es el inicio del elemento en la línea de tiempo.
-String keyframeExpr(List<Keyframe> keys, int startMs, KeyProp prop,
-    {String tv = 't'}) {
+String keyframeExpr(
+  List<Keyframe> keys,
+  int startMs,
+  KeyProp prop, {
+  String tv = 't',
+}) {
   final ks = [...keys]..sort((a, b) => a.ms.compareTo(b.ms));
   if (ks.length == 1) return _n(_get(ks.first, prop));
   double ts(Keyframe k) => (startMs + k.ms) / 1000;

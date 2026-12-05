@@ -21,11 +21,21 @@ class DesktopExporter implements Exporter {
   Future<bool> _works(String encoder) async {
     try {
       final r = await Process.run(FfmpegLocator.ffmpeg, [
-        '-hide_banner', '-loglevel', 'error', '-nostdin',
-        '-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=30:d=0.5',
-        '-c:v', encoder,
-        '-pix_fmt', 'yuv420p',
-        '-f', 'null', '-',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-nostdin',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=black:s=640x360:r=30:d=0.5',
+        '-c:v',
+        encoder,
+        '-pix_fmt',
+        'yuv420p',
+        '-f',
+        'null',
+        '-',
       ]).timeout(const Duration(seconds: 20));
       return r.exitCode == 0;
     } catch (_) {
@@ -72,10 +82,12 @@ class DesktopExporter implements Exporter {
       enc = cpu;
     }
 
-    final work = await Directory(p.join(
-            (await getTemporaryDirectory()).path,
-            'ipve_export_${DateTime.now().millisecondsSinceEpoch}'))
-        .create(recursive: true);
+    final work = await Directory(
+      p.join(
+        (await getTemporaryDirectory()).path,
+        'ipve_export_${DateTime.now().millisecondsSinceEpoch}',
+      ),
+    ).create(recursive: true);
 
     try {
       Future<String> attempt(EncoderChoice e) async {
@@ -87,32 +99,33 @@ class DesktopExporter implements Exporter {
           fontFile: FfmpegLocator.fontFile,
           workDir: work.path.replaceAll('\\', '/'),
         );
-        await File(p.join(work.path, 'graph.txt')).writeAsString(job.filterScript);
+        await File(p.join(work.path, 'graph.txt'))
+            .writeAsString(job.filterScript);
         for (final entry in job.textFiles.entries) {
           await File(entry.key).writeAsString(entry.value);
         }
         final proc = await Process.start(FfmpegLocator.ffmpeg, job.args);
         _proc = proc;
         final err = StringBuffer();
-        proc.stderr
-            .transform(utf8.decoder)
-            .listen((s) => err.write(s));
+        proc.stderr.transform(utf8.decoder).listen((s) => err.write(s));
         proc.stdout
             .transform(utf8.decoder)
             .transform(const LineSplitter())
             .listen((line) {
-          if (line.startsWith('out_time_us=')) {
-            final us = int.tryParse(line.substring(12));
-            if (us != null && job.totalMs > 0) {
-              onProgress((us / 1000 / job.totalMs).clamp(0.0, 1.0));
-            }
-          }
-        });
+              if (line.startsWith('out_time_us=')) {
+                final us = int.tryParse(line.substring(12));
+                if (us != null && job.totalMs > 0) {
+                  onProgress((us / 1000 / job.totalMs).clamp(0.0, 1.0));
+                }
+              }
+            });
         final code = await proc.exitCode;
         _proc = null;
         if (_cancelled) throw ExportCancelled();
         if (code != 0) {
-          throw ExportFailure('FFmpeg falló (código $code) con ${e.name}:\n$err');
+          throw ExportFailure(
+            'FFmpeg falló (código $code) con ${e.name}:\n$err',
+          );
         }
         return outputPath;
       }

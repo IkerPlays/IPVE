@@ -6,11 +6,11 @@ enum Quality { low, medium, high, max }
 
 extension QualityLabel on Quality {
   String get label => switch (this) {
-        Quality.low => 'Baja',
-        Quality.medium => 'Media',
-        Quality.high => 'Alta',
-        Quality.max => 'Máxima',
-      };
+    Quality.low => 'Baja',
+    Quality.medium => 'Media',
+    Quality.high => 'Alta',
+    Quality.max => 'Máxima',
+  };
 }
 
 class ResolutionPreset {
@@ -81,12 +81,12 @@ class EncoderChoice {
 
   bool get isHardware => family != 'cpu';
   String get label => switch (family) {
-        'nvenc' => 'GPU NVIDIA (NVENC)',
-        'qsv' => 'GPU Intel (QuickSync)',
-        'amf' => 'GPU AMD (AMF)',
-        'mediacodec' => 'Hardware del dispositivo (MediaCodec)',
-        _ => 'CPU (software)',
-      };
+    'nvenc' => 'GPU NVIDIA (NVENC)',
+    'qsv' => 'GPU Intel (QuickSync)',
+    'amf' => 'GPU AMD (AMF)',
+    'mediacodec' => 'Hardware del dispositivo (MediaCodec)',
+    _ => 'CPU (software)',
+  };
 }
 
 typedef ProgressCallback = void Function(double progress);

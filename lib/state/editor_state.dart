@@ -218,13 +218,22 @@ class EditorState extends ChangeNotifier {
       pts.add(m.ms);
     }
     for (final t in project.texts) {
-      if (t.id != excludeId) pts..add(t.startMs)..add(t.endMs);
+      if (t.id != excludeId)
+        pts
+          ..add(t.startMs)
+          ..add(t.endMs);
     }
     for (final a in project.audios) {
-      if (a.id != excludeId) pts..add(a.startMs)..add(a.endMs);
+      if (a.id != excludeId)
+        pts
+          ..add(a.startMs)
+          ..add(a.endMs);
     }
     for (final o in project.overlays) {
-      if (o.id != excludeId) pts..add(o.startMs)..add(o.endMs);
+      if (o.id != excludeId)
+        pts
+          ..add(o.startMs)
+          ..add(o.endMs);
     }
     final threshold = 8 / (pxPerSecond / 1000);
     int? best;
@@ -254,8 +263,10 @@ class EditorState extends ChangeNotifier {
           if (!isImg && dur <= 0) continue;
           final id = newId();
           final thumb = await MediaTools.thumbnail(
-              path, p.join(thumbs.path, '$id.jpg'),
-              atMs: isImg ? 0 : math.min(500, dur ~/ 2));
+            path,
+            p.join(thumbs.path, '$id.jpg'),
+            atMs: isImg ? 0 : math.min(500, dur ~/ 2),
+          );
           final clip = MediaClip(
             id: id,
             path: path,
@@ -284,11 +295,20 @@ class EditorState extends ChangeNotifier {
 
   Future<void> _buildStrip(MediaClip c, String dir) async {
     final count = (c.sourceDurationMs / 2000).round().clamp(4, 12).toInt();
-    final r = await MediaTools.strip(c.path, dir, c.id, c.sourceDurationMs, count);
+    final r = await MediaTools.strip(
+      c.path,
+      dir,
+      c.id,
+      c.sourceDurationMs,
+      count,
+    );
     if (r.isEmpty) return;
     c.strip = r;
     // Se guarda en el JSON actual sin crear un paso de historial.
-    _history[_historyIndex] = _Snap(project.encode(), _history[_historyIndex].label);
+    _history[_historyIndex] = _Snap(
+      project.encode(),
+      _history[_historyIndex].label,
+    );
     _scheduleSave();
     notifyListeners();
   }
@@ -296,8 +316,9 @@ class EditorState extends ChangeNotifier {
   /// Busca la primera pista cuyo hueco permita [start, end).
   int _freeAudioTrack(int start, int end) {
     for (var t = 0; t < 99; t++) {
-      final clash = project.audios
-          .any((a) => a.track == t && a.startMs < end && a.endMs > start);
+      final clash = project.audios.any(
+        (a) => a.track == t && a.startMs < end && a.endMs > start,
+      );
       if (!clash) return t;
     }
     return 0;
@@ -305,8 +326,9 @@ class EditorState extends ChangeNotifier {
 
   int _freeOverlayTrack(int start, int end) {
     for (var t = 0; t < 99; t++) {
-      final clash = project.overlays
-          .any((a) => a.track == t && a.startMs < end && a.endMs > start);
+      final clash = project.overlays.any(
+        (a) => a.track == t && a.startMs < end && a.endMs > start,
+      );
       if (!clash) return t;
     }
     return 0;
@@ -337,10 +359,16 @@ class EditorState extends ChangeNotifier {
 
   Future<void> _buildWave(AudioItem a) async {
     final thumbs = await ProjectStore.thumbsDir();
-    final w = await MediaTools.waveform(a.path, p.join(thumbs.path, '${a.id}_wave.png'));
+    final w = await MediaTools.waveform(
+      a.path,
+      p.join(thumbs.path, '${a.id}_wave.png'),
+    );
     if (w == null) return;
     a.wavePath = w;
-    _history[_historyIndex] = _Snap(project.encode(), _history[_historyIndex].label);
+    _history[_historyIndex] = _Snap(
+      project.encode(),
+      _history[_historyIndex].label,
+    );
     _scheduleSave();
     notifyListeners();
   }
@@ -353,8 +381,11 @@ class EditorState extends ChangeNotifier {
       if (dur <= 0) return;
       final thumbs = await ProjectStore.thumbsDir();
       final id = newId();
-      final thumb = await MediaTools.thumbnail(path, p.join(thumbs.path, '$id.jpg'),
-          atMs: isImg ? 0 : math.min(500, dur ~/ 2));
+      final thumb = await MediaTools.thumbnail(
+        path,
+        p.join(thumbs.path, '$id.jpg'),
+        atMs: isImg ? 0 : math.min(500, dur ~/ 2),
+      );
       final o = OverlayItem(
         id: id,
         path: path,
@@ -416,8 +447,12 @@ class EditorState extends ChangeNotifier {
     final srcMs = (c.inMs + local * c.speed).round();
     final thumbs = await ProjectStore.thumbsDir();
     final id = newId();
-    final out = await MediaTools.thumbnail(c.path, p.join(thumbs.path, 'freeze_$id.png'),
-        atMs: srcMs, maxHeight: 0);
+    final out = await MediaTools.thumbnail(
+      c.path,
+      p.join(thumbs.path, 'freeze_$id.png'),
+      atMs: srcMs,
+      maxHeight: 0,
+    );
     if (out == null) return;
     var insertAt = i + 1;
     if (local >= 100 && c.durationMs - local >= 100) {
@@ -459,8 +494,11 @@ class EditorState extends ChangeNotifier {
     final isImg = info.isImage;
     final keep = c.outMs - c.inMs;
     final thumbs = await ProjectStore.thumbsDir();
-    final thumb = await MediaTools.thumbnail(path, p.join(thumbs.path, '${c.id}_r.jpg'),
-        atMs: isImg ? 0 : math.min(500, info.durationMs ~/ 2));
+    final thumb = await MediaTools.thumbnail(
+      path,
+      p.join(thumbs.path, '${c.id}_r.jpg'),
+      atMs: isImg ? 0 : math.min(500, info.durationMs ~/ 2),
+    );
     c
       ..path = path
       ..name = p.basename(path)
@@ -588,7 +626,9 @@ class EditorState extends ChangeNotifier {
     final c = selectedClip;
     if (c == null || c.kind == ClipKind.image || project.isLocked('v')) return;
     final len = c.outMs - c.inMs;
-    final newIn = (c.inMs + deltaSrcMs).clamp(0, c.sourceDurationMs - len).toInt();
+    final newIn = (c.inMs + deltaSrcMs)
+        .clamp(0, c.sourceDurationMs - len)
+        .toInt();
     c
       ..inMs = newIn
       ..outMs = newIn + len;
@@ -606,7 +646,10 @@ class EditorState extends ChangeNotifier {
     final a = project.clips[i];
     final b = project.clips[i + 1];
     if (a.kind == ClipKind.image || b.kind == ClipKind.image) return;
-    final maxFwd = math.min(a.sourceDurationMs - a.outMs, b.outMs - b.inMs - 100);
+    final maxFwd = math.min(
+      a.sourceDurationMs - a.outMs,
+      b.outMs - b.inMs - 100,
+    );
     final maxBack = math.min(a.outMs - a.inMs - 100, b.inMs);
     final d = deltaSrcMs.clamp(-maxBack, maxFwd).toInt();
     a.outMs += d;
@@ -635,7 +678,10 @@ class EditorState extends ChangeNotifier {
         for (var i = 0; i < project.clips.length; i++) {
           if (ids.contains(project.clips[i].id)) {
             final s = project.clipStart(i);
-            spans.add((s, project.clips[i].durationMs - project.overlapAfter(i)));
+            spans.add((
+              s,
+              project.clips[i].durationMs - project.overlapAfter(i),
+            ));
           }
         }
         for (final c in project.clips.where((c) => ids.contains(c.id))) {
@@ -741,7 +787,8 @@ class EditorState extends ChangeNotifier {
   void moveSelectedClip(int delta) {
     final i = project.clips.indexWhere((c) => c.id == selection.id);
     final j = i + delta;
-    if (i < 0 || j < 0 || j >= project.clips.length || project.isLocked('v')) return;
+    if (i < 0 || j < 0 || j >= project.clips.length || project.isLocked('v'))
+      return;
     final c = project.clips.removeAt(i);
     project.clips.insert(j, c);
     commit(label: 'Mover clip');
@@ -770,8 +817,11 @@ class EditorState extends ChangeNotifier {
     }
   }
 
-  void editClip(void Function(MediaClip c) change,
-      {bool commitNow = true, String label = 'Editar clip'}) {
+  void editClip(
+    void Function(MediaClip c) change, {
+    bool commitNow = true,
+    String label = 'Editar clip',
+  }) {
     if (project.isLocked('v')) return;
     final targets = multi.isNotEmpty
         ? project.clips.where((c) => multi.contains(c.id)).toList()
@@ -801,7 +851,10 @@ class EditorState extends ChangeNotifier {
     commitNow ? commit(label: 'Editar audio') : notifyListeners();
   }
 
-  void editOverlay(void Function(OverlayItem o) change, {bool commitNow = true}) {
+  void editOverlay(
+    void Function(OverlayItem o) change, {
+    bool commitNow = true,
+  }) {
     final o = selectedOverlay;
     if (o == null || project.isLocked('o${o.track}')) return;
     change(o);
@@ -811,7 +864,10 @@ class EditorState extends ChangeNotifier {
   // ---- Marcadores ----------------------------------------------------------------------
 
   void addMarker() {
-    final m = Marker(ms: playheadMs, name: 'Marcador ${project.markers.length + 1}');
+    final m = Marker(
+      ms: playheadMs,
+      name: 'Marcador ${project.markers.length + 1}',
+    );
     project.markers.add(m);
     commit(label: 'Añadir marcador');
   }

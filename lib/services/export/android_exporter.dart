@@ -21,9 +21,11 @@ class AndroidExporter implements Exporter {
   }
 
   @override
-  Future<EncoderChoice> resolveEncoder(ExportSettings s) async =>
-      EncoderChoice(s.codec == VideoCodec.hevc ? 'hevc_mediacodec' : 'h264_mediacodec',
-          'mediacodec', s.codec);
+  Future<EncoderChoice> resolveEncoder(ExportSettings s) async => EncoderChoice(
+    s.codec == VideoCodec.hevc ? 'hevc_mediacodec' : 'h264_mediacodec',
+    'mediacodec',
+    s.codec,
+  );
 
   @override
   Future<String> export(
@@ -32,7 +34,8 @@ class AndroidExporter implements Exporter {
     required String outputPath,
     required ProgressCallback onProgress,
   }) async {
-    if (project.clips.isEmpty) throw ExportFailure('El proyecto no tiene clips.');
+    if (project.clips.isEmpty)
+      throw ExportFailure('El proyecto no tiene clips.');
     _onProgress = onProgress;
     final (w, h) = settings.dimensions(project);
     // Media3 no tiene transiciones: se convierten en fundidos a negro a ambos
@@ -50,7 +53,11 @@ class AndroidExporter implements Exporter {
       b.fadeInMs = ov - half;
     }
     final audios = project.audios
-        .where((a) => !project.isHidden('a${a.track}') && !project.isMuted('a${a.track}'))
+        .where(
+          (a) =>
+              !project.isHidden('a${a.track}') &&
+              !project.isMuted('a${a.track}'),
+        )
         .toList();
     final texts = project.isHidden('text') ? <TextItem>[] : project.texts;
     if (project.isMuted('v')) {
@@ -78,8 +85,10 @@ class AndroidExporter implements Exporter {
     }
     // Copia a la galería (Movies/IPVE) mediante MediaStore.
     final name = outputPath.split(Platform.pathSeparator).last;
-    final saved = await nativeChannel
-        .invokeMethod<String>('saveToGallery', {'path': outputPath, 'name': name});
+    final saved = await nativeChannel.invokeMethod<String>('saveToGallery', {
+      'path': outputPath,
+      'name': name,
+    });
     try {
       await File(outputPath).delete();
     } catch (_) {}

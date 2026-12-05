@@ -19,7 +19,8 @@ class PreviewPanel extends StatelessWidget {
     return Center(
       child: AspectRatio(
         aspectRatio: editor.project.aspect,
-        child: ClipRect(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
           child: Container(
             color: Colors.black,
             child: LayoutBuilder(
@@ -34,26 +35,38 @@ class PreviewPanel extends StatelessWidget {
                       children: [
                         if (clip == null)
                           const Center(
-                              child: Text('Añade vídeos o fotos',
-                                  style: TextStyle(color: Colors.white38)))
+                            child: Text(
+                              'Añade vídeos o fotos',
+                              style: TextStyle(color: Colors.white38),
+                            ),
+                          )
                         else if (isImage)
-                          Image.file(File(clip.path),
-                              fit: clip.fill ? BoxFit.cover : BoxFit.contain,
-                              errorBuilder: (_, _, _) => const SizedBox())
+                          Image.file(
+                            File(clip.path),
+                            cacheWidth: 1920,
+                            fit: clip.fill ? BoxFit.cover : BoxFit.contain,
+                            errorBuilder: (_, _, _) => const SizedBox(),
+                          )
                         else
-                          Video(
-                            controller: preview.video,
-                            controls: NoVideoControls,
-                            fit: clip.fill
-                                ? BoxFit.cover
-                                : BoxFit.contain,
-                            fill: Colors.black,
+                          RepaintBoundary(
+                            child: Video(
+                              controller: preview.video,
+                              controls: NoVideoControls,
+                              fit: clip.fill ? BoxFit.cover : BoxFit.contain,
+                              fill: Colors.black,
+                              filterQuality: FilterQuality.low,
+                            ),
                           ),
                         for (final o in editor.project.overlays)
                           if (!editor.project.isHidden('o${o.track}') &&
                               ms >= o.startMs &&
                               ms < o.endMs)
-                            _OverlayView(item: o, size: box.biggest, preview: preview, ms: ms),
+                            _OverlayView(
+                              item: o,
+                              size: box.biggest,
+                              preview: preview,
+                              ms: ms,
+                            ),
                         for (final t in editor.project.texts)
                           if (!editor.project.isHidden('text') &&
                               ms >= t.startMs &&
@@ -77,21 +90,28 @@ class _OverlayView extends StatelessWidget {
   final Size size;
   final PreviewController preview;
   final int ms;
-  const _OverlayView(
-      {required this.item,
-      required this.size,
-      required this.preview,
-      required this.ms});
+  const _OverlayView({
+    required this.item,
+    required this.size,
+    required this.preview,
+    required this.ms,
+  });
 
   @override
   Widget build(BuildContext context) {
     final w = size.width * item.valueAt(KeyProp.scale, ms);
-    final vc = item.kind == ClipKind.video ? preview.overlayVideo(item.id) : null;
+    final vc = item.kind == ClipKind.video
+        ? preview.overlayVideo(item.id)
+        : null;
     final Widget content = item.kind == ClipKind.image
-        ? Image.file(File(item.path), fit: BoxFit.contain)
+        ? Image.file(File(item.path), fit: BoxFit.contain, cacheWidth: 1280)
         : vc != null
-            ? Video(controller: vc, controls: NoVideoControls, fill: Colors.transparent)
-            : const SizedBox();
+        ? Video(
+            controller: vc,
+            controls: NoVideoControls,
+            fill: Colors.transparent,
+          )
+        : const SizedBox();
     return Positioned(
       left: size.width * item.valueAt(KeyProp.x, ms),
       top: size.height * item.valueAt(KeyProp.y, ms),
@@ -127,7 +147,10 @@ class _TextOverlay extends StatelessWidget {
         child: UnconstrainedBox(
           child: Container(
             padding: item.box
-                ? EdgeInsets.symmetric(horizontal: fs * 0.3, vertical: fs * 0.15)
+                ? EdgeInsets.symmetric(
+                    horizontal: fs * 0.3,
+                    vertical: fs * 0.15,
+                  )
                 : EdgeInsets.zero,
             color: item.box ? Colors.black.withValues(alpha: 0.55) : null,
             child: Text(

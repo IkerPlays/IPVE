@@ -23,8 +23,24 @@ class MediaInfo {
 
 const nativeChannel = MethodChannel('ipve/native');
 
-const imageExtensions = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.gif', '.heic'};
-const audioExtensions = {'.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus'};
+const imageExtensions = {
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.bmp',
+  '.gif',
+  '.heic',
+};
+const audioExtensions = {
+  '.mp3',
+  '.m4a',
+  '.aac',
+  '.wav',
+  '.flac',
+  '.ogg',
+  '.opus',
+};
 
 bool isImagePath(String path) =>
     imageExtensions.contains(p.extension(path).toLowerCase());
@@ -34,8 +50,9 @@ bool isImagePath(String path) =>
 class MediaTools {
   static Future<MediaInfo> probe(String path) async {
     if (Platform.isAndroid) {
-      final r = await nativeChannel
-          .invokeMapMethod<String, dynamic>('probe', {'path': path});
+      final r = await nativeChannel.invokeMapMethod<String, dynamic>('probe', {
+        'path': path,
+      });
       return MediaInfo(
         durationMs: (r?['durationMs'] ?? 0) as int,
         width: (r?['width'] ?? 0) as int,
@@ -46,8 +63,10 @@ class MediaTools {
     }
     final isImg = isImagePath(path);
     final res = await Process.run(FfmpegLocator.ffprobe, [
-      '-v', 'error',
-      '-print_format', 'json',
+      '-v',
+      'error',
+      '-print_format',
+      'json',
       '-show_streams',
       '-show_format',
       path,
@@ -84,18 +103,31 @@ class MediaTools {
   }
 
   /// Genera una miniatura JPG; devuelve null si falla.
-  static Future<String?> thumbnail(String path, String outPath,
-      {int atMs = 0, int maxHeight = 240}) async {
+  static Future<String?> thumbnail(
+    String path,
+    String outPath, {
+    int atMs = 0,
+    int maxHeight = 240,
+  }) async {
     try {
       if (Platform.isAndroid) {
-        return await nativeChannel.invokeMethod<String>('thumbnail',
-            {'path': path, 'out': outPath, 'atMs': atMs, 'maxH': maxHeight});
+        return await nativeChannel.invokeMethod<String>('thumbnail', {
+          'path': path,
+          'out': outPath,
+          'atMs': atMs,
+          'maxH': maxHeight,
+        });
       }
       final res = await Process.run(FfmpegLocator.ffmpeg, [
-        '-y', '-loglevel', 'error',
-        '-ss', (atMs / 1000).toStringAsFixed(3),
-        '-i', path,
-        '-frames:v', '1',
+        '-y',
+        '-loglevel',
+        'error',
+        '-ss',
+        (atMs / 1000).toStringAsFixed(3),
+        '-i',
+        path,
+        '-frames:v',
+        '1',
         if (maxHeight > 0) ...['-vf', 'scale=-2:$maxHeight'],
         outPath,
       ]);
@@ -107,20 +139,34 @@ class MediaTools {
 
   /// Tira de [count] miniaturas repartidas por todo el vídeo.
   static Future<List<String>> strip(
-      String path, String dir, String id, int durationMs, int count) async {
+    String path,
+    String dir,
+    String id,
+    int durationMs,
+    int count,
+  ) async {
     try {
       if (Platform.isAndroid) {
         final r = await nativeChannel.invokeListMethod<String>('strip', {
-          'path': path, 'dir': dir, 'id': id, 'durationMs': durationMs, 'count': count,
+          'path': path,
+          'dir': dir,
+          'id': id,
+          'durationMs': durationMs,
+          'count': count,
         });
         return r ?? [];
       }
       final secs = durationMs / 1000;
       final res = await Process.run(FfmpegLocator.ffmpeg, [
-        '-y', '-loglevel', 'error',
-        '-i', path,
-        '-vf', 'fps=${(count / secs).toStringAsFixed(5)},scale=-2:120',
-        '-frames:v', '$count',
+        '-y',
+        '-loglevel',
+        'error',
+        '-i',
+        path,
+        '-vf',
+        'fps=${(count / secs).toStringAsFixed(5)},scale=-2:120',
+        '-frames:v',
+        '$count',
         p.join(dir, '${id}_s%02d.jpg'),
       ]);
       if (res.exitCode != 0) return [];
@@ -140,12 +186,16 @@ class MediaTools {
     if (Platform.isAndroid) return null;
     try {
       final res = await Process.run(FfmpegLocator.ffmpeg, [
-        '-y', '-loglevel', 'error',
-        '-i', path,
+        '-y',
+        '-loglevel',
+        'error',
+        '-i',
+        path,
         '-filter_complex',
         'aformat=channel_layouts=mono,showwavespic=s=1600x100:colors=0x9BFFE9,'
             'format=rgba,colorkey=0x000000:0.2:0.1',
-        '-frames:v', '1',
+        '-frames:v',
+        '1',
         outPath,
       ]);
       return res.exitCode == 0 && File(outPath).existsSync() ? outPath : null;

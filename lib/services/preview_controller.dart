@@ -16,7 +16,7 @@ import 'export/ffmpeg_builder.dart' show colorFilters;
 class PreviewController extends ChangeNotifier {
   PreviewController(this.editor) {
     player = Player(
-      configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024),
+      configuration: const PlayerConfiguration(bufferSize: 24 * 1024 * 1024),
     );
     video = VideoController(
       player,
@@ -29,7 +29,27 @@ class PreviewController extends ChangeNotifier {
       if (done && _playing) _advance();
     });
     editor.addListener(_onEditorChanged);
+    _tuneMain();
   }
+
+  /// Ajustes de mpv que recortan RAM/GPU sin afectar a la edición.
+  Future<void> _tuneMain() async {
+    await _setProp('cache-secs', '6');
+    await _setProp('demuxer-max-bytes', '24MiB');
+    await _setProp('demuxer-max-back-bytes', '8MiB');
+    await _setProp('vd-lavc-threads', '4');
+    await _setProp('scale', 'bilinear');
+    await _setProp('cscale', 'bilinear');
+    await _setProp('dscale', 'bilinear');
+    await _setProp('dither-depth', 'no');
+    await _setProp('sigmoid-upscaling', 'no');
+    await _setProp('video-sync', 'audio');
+  }
+
+  /// Reproductor auxiliar ligero (audio extra / capas).
+  static Player _auxPlayer() => Player(
+    configuration: const PlayerConfiguration(bufferSize: 6 * 1024 * 1024),
+  );
 
   final EditorState editor;
   late final Player player;
@@ -62,7 +82,8 @@ class PreviewController extends ChangeNotifier {
     return i < 0 ? null : editor.project.clips[i];
   }
 
-  String _keyOf(MediaClip c) => '${c.id}|${c.path}|${c.speed}|${c.volume}|'
+  String _keyOf(MediaClip c) =>
+      '${c.id}|${c.path}|${c.speed}|${c.volume}|'
       '${c.rotation}|${c.flipH}|${c.flipV}|${c.fill}|'
       '${editor.project.isMuted('v')}|${colorFilters(c.adjust)}';
 
@@ -88,9 +109,11 @@ class PreviewController extends ChangeNotifier {
   Future<void> _applyClipProperties(MediaClip c) async {
     if (c.kind == ClipKind.image) return;
     await player.setRate(c.speed);
-    await player.setVolume(editor.project.isMuted('v')
-        ? 0
-        : (c.volume * 100).clamp(0, 130).toDouble());
+    await player.setVolume(
+      editor.project.isMuted('v')
+          ? 0
+          : (c.volume * 100).clamp(0, 130).toDouble(),
+    );
     final f = <String>[];
     switch (c.rotation % 360) {
       case 90:
@@ -165,10 +188,17 @@ class PreviewController extends ChangeNotifier {
       _advance();
       return;
     }
-    editor.playheadMs = t.clamp(0, editor.totalMs).toInt();
-    _syncAudio(editor.playheadMs);
-    _syncOverlays(editor.playheadMs);
+    final nt = t.clamp(0, editor.totalMs).toInt();
+    if ((nt - editor.playheadMs).abs() < 15)
+      return; // máx ~60 actualizaciones/s
+    editor.playheadMs = nt;
+    if (++_tick % 4 == 0) {
+      _syncAudio(nt);
+      _syncOverlays(nt);
+    }
   }
+
+  int _tick = 0;
 
   Future<void> _advance() async {
     final i = editor.clipIndexAt(editor.playheadMs);
@@ -253,28 +283,34 @@ class PreviewController extends ChangeNotifier {
 
   void _syncAudio(int ms) {
     for (final a in editor.project.audios) {
-      final off = editor.project.isMuted('a${a.track}') ||
+      final off =
+          editor.project.isMuted('a${a.track}') ||
           editor.project.isHidden('a${a.track}');
       final active = !off && ms >= a.startMs && ms < a.endMs;
       final isOn = _audioActive.contains(a.id);
       if (active && _playing) {
         if (!isOn) {
           _audioActive.add(a.id);
-          final pl = _audioPlayers.putIfAbsent(a.id, () => Player());
+          final pl = _audioPlayers.putIfAbsent(a.id, _auxPlayer);
           final srcMs = a.inMs + (ms - a.startMs);
           unawaited(() async {
             await pl.open(
-                Media(a.path, start: Duration(milliseconds: srcMs)),
-                play: true);
+              Media(a.path, start: Duration(milliseconds: srcMs)),
+              play: true,
+            );
             await pl.setVolume((a.volume * 100).clamp(0, 130).toDouble());
           }());
         } else {
-          unawaited(_audioPlayers[a.id]
-              ?.setVolume((a.volume * 100).clamp(0, 130).toDouble()));
+          unawaited(
+            _audioPlayers[a.id]?.setVolume(
+              (a.volume * 100).clamp(0, 130).toDouble(),
+            ),
+          );
         }
       } else if (isOn) {
         _audioActive.remove(a.id);
         unawaited(_audioPlayers[a.id]?.pause());
+        _releaseAudioLater(a.id);
       }
     }
   }
@@ -293,12 +329,22 @@ class PreviewController extends ChangeNotifier {
           : (o.volume * 100).clamp(0, 130).toDouble();
       var op = _overlayPlayers[o.id];
       if (op == null) {
-        final pl = Player();
-        op = _OverlayPlayer(pl, VideoController(pl));
+        final pl = _auxPlayer();
+        op = _OverlayPlayer(
+          pl,
+          VideoController(
+            pl,
+            configuration: const VideoControllerConfiguration(
+              enableHardwareAcceleration: true,
+            ),
+          ),
+        );
         _overlayPlayers[o.id] = op;
         unawaited(() async {
-          await pl.open(Media(o.path, start: Duration(milliseconds: srcMs)),
-              play: _playing);
+          await pl.open(
+            Media(o.path, start: Duration(milliseconds: srcMs)),
+            play: _playing,
+          );
           await pl.setVolume(vol);
         }());
       } else {
@@ -318,12 +364,31 @@ class PreviewController extends ChangeNotifier {
     }
     for (final id in prev.difference(now)) {
       unawaited(_overlayPlayers[id]?.player.pause());
+      _releaseLater(id);
     }
     final changed = prev.length != now.length || !prev.containsAll(now);
     _overlayActive
       ..clear()
       ..addAll(now);
     if (changed) notifyListeners();
+  }
+
+  /// Libera el reproductor de una capa/audio que lleva un rato inactivo
+  /// (cada Player de libmpv + textura de GPU cuesta decenas de MB).
+  void _releaseLater(String id) {
+    Future.delayed(const Duration(seconds: 8), () {
+      if (_overlayActive.contains(id)) return;
+      final op = _overlayPlayers.remove(id);
+      if (op != null) unawaited(op.player.dispose());
+    });
+  }
+
+  void _releaseAudioLater(String id) {
+    Future.delayed(const Duration(seconds: 8), () {
+      if (_audioActive.contains(id)) return;
+      final pl = _audioPlayers.remove(id);
+      if (pl != null) unawaited(pl.dispose());
+    });
   }
 
   @override

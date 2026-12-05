@@ -47,7 +47,10 @@ class ShortcutService {
 
   static Future<void> set(ShortcutAction a, String combo) async {
     bindings[a] = combo;
-    await (await SharedPreferences.getInstance()).setString('shortcut_${a.name}', combo);
+    await (await SharedPreferences.getInstance()).setString(
+      'shortcut_${a.name}',
+      combo,
+    );
   }
 
   static Future<void> reset() async {

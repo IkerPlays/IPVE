@@ -13,13 +13,13 @@ enum FilterPreset { none, bw, sepia, vintage, cool, warm }
 
 extension FilterPresetLabel on FilterPreset {
   String get label => switch (this) {
-        FilterPreset.none => 'Original',
-        FilterPreset.bw => 'B/N',
-        FilterPreset.sepia => 'Sepia',
-        FilterPreset.vintage => 'Vintage',
-        FilterPreset.cool => 'Frío',
-        FilterPreset.warm => 'Cálido',
-      };
+    FilterPreset.none => 'Original',
+    FilterPreset.bw => 'B/N',
+    FilterPreset.sepia => 'Sepia',
+    FilterPreset.vintage => 'Vintage',
+    FilterPreset.cool => 'Frío',
+    FilterPreset.warm => 'Cálido',
+  };
 }
 
 /// Valores de ajuste de color. Todos en rango [-1, 1] salvo [blur] (0..20).
@@ -46,31 +46,31 @@ class Adjustments {
       preset == FilterPreset.none;
 
   Adjustments copy() => Adjustments(
-        brightness: brightness,
-        contrast: contrast,
-        saturation: saturation,
-        blur: blur,
-        preset: preset,
-      );
+    brightness: brightness,
+    contrast: contrast,
+    saturation: saturation,
+    blur: blur,
+    preset: preset,
+  );
 
   Map<String, dynamic> toJson() => {
-        'brightness': brightness,
-        'contrast': contrast,
-        'saturation': saturation,
-        'blur': blur,
-        'preset': preset.name,
-      };
+    'brightness': brightness,
+    'contrast': contrast,
+    'saturation': saturation,
+    'blur': blur,
+    'preset': preset.name,
+  };
 
   factory Adjustments.fromJson(Map<String, dynamic> j) => Adjustments(
-        brightness: (j['brightness'] ?? 0).toDouble(),
-        contrast: (j['contrast'] ?? 0).toDouble(),
-        saturation: (j['saturation'] ?? 0).toDouble(),
-        blur: (j['blur'] ?? 0).toDouble(),
-        preset: FilterPreset.values.firstWhere(
-          (p) => p.name == j['preset'],
-          orElse: () => FilterPreset.none,
-        ),
-      );
+    brightness: (j['brightness'] ?? 0).toDouble(),
+    contrast: (j['contrast'] ?? 0).toDouble(),
+    saturation: (j['saturation'] ?? 0).toDouble(),
+    blur: (j['blur'] ?? 0).toDouble(),
+    preset: FilterPreset.values.firstWhere(
+      (p) => p.name == j['preset'],
+      orElse: () => FilterPreset.none,
+    ),
+  );
 }
 
 /// MediaClip de la pista principal de vídeo/imagen. Los clips se reproducen en
@@ -124,93 +124,95 @@ class MediaClip {
     List<String>? strip,
     this.transition = 'none',
     this.transitionMs = 600,
-  })  : id = id ?? newId(),
-        strip = strip ?? [],
-        adjust = adjust ?? Adjustments();
+  }) : id = id ?? newId(),
+       strip = strip ?? [],
+       adjust = adjust ?? Adjustments();
 
   /// Duración en la línea de tiempo (tras aplicar la velocidad).
   int get durationMs => ((outMs - inMs) / speed).round().clamp(1, 1 << 31);
 
   MediaClip copy({bool newIdentity = false}) => MediaClip(
-        id: newIdentity ? newId() : id,
-        path: path,
-        name: name,
-        kind: kind,
-        sourceDurationMs: sourceDurationMs,
-        width: width,
-        height: height,
-        hasAudio: hasAudio,
-        inMs: inMs,
-        outMs: outMs,
-        speed: speed,
-        volume: volume,
-        fadeInMs: fadeInMs,
-        fadeOutMs: fadeOutMs,
-        rotation: rotation,
-        flipH: flipH,
-        flipV: flipV,
-        fill: fill,
-        adjust: adjust.copy(),
-        thumbPath: thumbPath,
-        strip: List.of(strip),
-        transition: transition,
-        transitionMs: transitionMs,
-      );
+    id: newIdentity ? newId() : id,
+    path: path,
+    name: name,
+    kind: kind,
+    sourceDurationMs: sourceDurationMs,
+    width: width,
+    height: height,
+    hasAudio: hasAudio,
+    inMs: inMs,
+    outMs: outMs,
+    speed: speed,
+    volume: volume,
+    fadeInMs: fadeInMs,
+    fadeOutMs: fadeOutMs,
+    rotation: rotation,
+    flipH: flipH,
+    flipV: flipV,
+    fill: fill,
+    adjust: adjust.copy(),
+    thumbPath: thumbPath,
+    strip: List.of(strip),
+    transition: transition,
+    transitionMs: transitionMs,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'path': path,
-        'name': name,
-        'kind': kind.name,
-        'sourceDurationMs': sourceDurationMs,
-        'width': width,
-        'height': height,
-        'hasAudio': hasAudio,
-        'inMs': inMs,
-        'outMs': outMs,
-        'speed': speed,
-        'volume': volume,
-        'fadeInMs': fadeInMs,
-        'fadeOutMs': fadeOutMs,
-        'rotation': rotation,
-        'flipH': flipH,
-        'flipV': flipV,
-        'fill': fill,
-        'adjust': adjust.toJson(),
-        'thumbPath': thumbPath,
-        'strip': strip,
-        'transition': transition,
-        'transitionMs': transitionMs,
-      };
+    'id': id,
+    'path': path,
+    'name': name,
+    'kind': kind.name,
+    'sourceDurationMs': sourceDurationMs,
+    'width': width,
+    'height': height,
+    'hasAudio': hasAudio,
+    'inMs': inMs,
+    'outMs': outMs,
+    'speed': speed,
+    'volume': volume,
+    'fadeInMs': fadeInMs,
+    'fadeOutMs': fadeOutMs,
+    'rotation': rotation,
+    'flipH': flipH,
+    'flipV': flipV,
+    'fill': fill,
+    'adjust': adjust.toJson(),
+    'thumbPath': thumbPath,
+    'strip': strip,
+    'transition': transition,
+    'transitionMs': transitionMs,
+  };
 
   factory MediaClip.fromJson(Map<String, dynamic> j) => MediaClip(
-        id: j['id'],
-        path: j['path'],
-        name: j['name'] ?? '',
-        kind: ClipKind.values.firstWhere((k) => k.name == j['kind'],
-            orElse: () => ClipKind.video),
-        sourceDurationMs: j['sourceDurationMs'] ?? 0,
-        width: j['width'] ?? 0,
-        height: j['height'] ?? 0,
-        hasAudio: j['hasAudio'] ?? true,
-        inMs: j['inMs'] ?? 0,
-        outMs: j['outMs'] ?? 0,
-        speed: (j['speed'] ?? 1).toDouble(),
-        volume: (j['volume'] ?? 1).toDouble(),
-        fadeInMs: j['fadeInMs'] ?? 0,
-        fadeOutMs: j['fadeOutMs'] ?? 0,
-        rotation: j['rotation'] ?? 0,
-        flipH: j['flipH'] ?? false,
-        flipV: j['flipV'] ?? false,
-        fill: j['fill'] ?? false,
-        adjust: j['adjust'] == null
-            ? null
-            : Adjustments.fromJson(Map<String, dynamic>.from(j['adjust'])),
-        thumbPath: j['thumbPath'],
-        strip: (j['strip'] as List?)?.cast<String>(),
-        transition: j['transition'] ?? 'none',
-        transitionMs: j['transitionMs'] ?? 600,
-      );
+    id: j['id'],
+    path: j['path'],
+    name: j['name'] ?? '',
+    kind: ClipKind.values.firstWhere(
+      (k) => k.name == j['kind'],
+      orElse: () => ClipKind.video,
+    ),
+    sourceDurationMs: j['sourceDurationMs'] ?? 0,
+    width: j['width'] ?? 0,
+    height: j['height'] ?? 0,
+    hasAudio: j['hasAudio'] ?? true,
+    inMs: j['inMs'] ?? 0,
+    outMs: j['outMs'] ?? 0,
+    speed: (j['speed'] ?? 1).toDouble(),
+    volume: (j['volume'] ?? 1).toDouble(),
+    fadeInMs: j['fadeInMs'] ?? 0,
+    fadeOutMs: j['fadeOutMs'] ?? 0,
+    rotation: j['rotation'] ?? 0,
+    flipH: j['flipH'] ?? false,
+    flipV: j['flipV'] ?? false,
+    fill: j['fill'] ?? false,
+    adjust: j['adjust'] == null
+        ? null
+        : Adjustments.fromJson(Map<String, dynamic>.from(j['adjust'])),
+    thumbPath: j['thumbPath'],
+    strip: (j['strip'] as List?)?.cast<String>(),
+    transition: j['transition'] ?? 'none',
+    transitionMs: j['transitionMs'] ?? 600,
+  );
 }
 
 /// Texto superpuesto con tiempos absolutos en la línea de tiempo.
@@ -238,40 +240,40 @@ class TextItem {
   }) : id = id ?? newId();
 
   TextItem copy({bool newIdentity = false}) => TextItem(
-        id: newIdentity ? newId() : id,
-        text: text,
-        startMs: startMs,
-        endMs: endMs,
-        x: x,
-        y: y,
-        size: size,
-        color: color,
-        box: box,
-      );
+    id: newIdentity ? newId() : id,
+    text: text,
+    startMs: startMs,
+    endMs: endMs,
+    x: x,
+    y: y,
+    size: size,
+    color: color,
+    box: box,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'text': text,
-        'startMs': startMs,
-        'endMs': endMs,
-        'x': x,
-        'y': y,
-        'size': size,
-        'color': color,
-        'box': box,
-      };
+    'id': id,
+    'text': text,
+    'startMs': startMs,
+    'endMs': endMs,
+    'x': x,
+    'y': y,
+    'size': size,
+    'color': color,
+    'box': box,
+  };
 
   factory TextItem.fromJson(Map<String, dynamic> j) => TextItem(
-        id: j['id'],
-        text: j['text'] ?? '',
-        startMs: j['startMs'] ?? 0,
-        endMs: j['endMs'] ?? 2000,
-        x: (j['x'] ?? 0.5).toDouble(),
-        y: (j['y'] ?? 0.5).toDouble(),
-        size: (j['size'] ?? 0.07).toDouble(),
-        color: j['color'] ?? 0xFFFFFFFF,
-        box: j['box'] ?? false,
-      );
+    id: j['id'],
+    text: j['text'] ?? '',
+    startMs: j['startMs'] ?? 0,
+    endMs: j['endMs'] ?? 2000,
+    x: (j['x'] ?? 0.5).toDouble(),
+    y: (j['y'] ?? 0.5).toDouble(),
+    size: (j['size'] ?? 0.07).toDouble(),
+    color: j['color'] ?? 0xFFFFFFFF,
+    box: j['box'] ?? false,
+  );
 }
 
 /// Audio extra (música, locuciones) colocado libremente en la línea de tiempo.
@@ -304,45 +306,44 @@ class AudioItem {
   int get endMs => startMs + durationMs;
 
   AudioItem copy({bool newIdentity = false}) => AudioItem(
-        id: newIdentity ? newId() : id,
-        path: path,
-        name: name,
-        sourceDurationMs: sourceDurationMs,
-        startMs: startMs,
-        inMs: inMs,
-        outMs: outMs,
-        volume: volume,
-        track: track,
-        wavePath: wavePath,
-      );
+    id: newIdentity ? newId() : id,
+    path: path,
+    name: name,
+    sourceDurationMs: sourceDurationMs,
+    startMs: startMs,
+    inMs: inMs,
+    outMs: outMs,
+    volume: volume,
+    track: track,
+    wavePath: wavePath,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'path': path,
-        'name': name,
-        'sourceDurationMs': sourceDurationMs,
-        'startMs': startMs,
-        'inMs': inMs,
-        'outMs': outMs,
-        'volume': volume,
-        'track': track,
-        'wavePath': wavePath,
-      };
+    'id': id,
+    'path': path,
+    'name': name,
+    'sourceDurationMs': sourceDurationMs,
+    'startMs': startMs,
+    'inMs': inMs,
+    'outMs': outMs,
+    'volume': volume,
+    'track': track,
+    'wavePath': wavePath,
+  };
 
   factory AudioItem.fromJson(Map<String, dynamic> j) => AudioItem(
-        id: j['id'],
-        path: j['path'],
-        name: j['name'] ?? '',
-        sourceDurationMs: j['sourceDurationMs'] ?? 0,
-        startMs: j['startMs'] ?? 0,
-        inMs: j['inMs'] ?? 0,
-        outMs: j['outMs'] ?? 0,
-        volume: (j['volume'] ?? 1).toDouble(),
-        track: j['track'] ?? 0,
-        wavePath: j['wavePath'],
-      );
+    id: j['id'],
+    path: j['path'],
+    name: j['name'] ?? '',
+    sourceDurationMs: j['sourceDurationMs'] ?? 0,
+    startMs: j['startMs'] ?? 0,
+    inMs: j['inMs'] ?? 0,
+    outMs: j['outMs'] ?? 0,
+    volume: (j['volume'] ?? 1).toDouble(),
+    track: j['track'] ?? 0,
+    wavePath: j['wavePath'],
+  );
 }
-
 
 /// Marcador con nombre y color sobre la línea de tiempo.
 class Marker {
@@ -350,11 +351,24 @@ class Marker {
   int ms;
   String name;
   int color;
-  Marker({String? id, required this.ms, this.name = '', this.color = 0xFFFFD60A})
-      : id = id ?? newId();
-  Map<String, dynamic> toJson() => {'id': id, 'ms': ms, 'name': name, 'color': color};
+  Marker({
+    String? id,
+    required this.ms,
+    this.name = '',
+    this.color = 0xFFFFD60A,
+  }) : id = id ?? newId();
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'ms': ms,
+    'name': name,
+    'color': color,
+  };
   factory Marker.fromJson(Map<String, dynamic> j) => Marker(
-      id: j['id'], ms: j['ms'] ?? 0, name: j['name'] ?? '', color: j['color'] ?? 0xFFFFD60A);
+    id: j['id'],
+    ms: j['ms'] ?? 0,
+    name: j['name'] ?? '',
+    color: j['color'] ?? 0xFFFFD60A,
+  );
 }
 
 /// Vídeo/foto superpuesto (picture-in-picture) con posición y opacidad.
@@ -395,8 +409,8 @@ class OverlayItem {
     this.track = 0,
     this.thumbPath,
     List<Keyframe>? keys,
-  })  : keys = keys ?? [],
-        id = id ?? newId();
+  }) : keys = keys ?? [],
+       id = id ?? newId();
 
   /// Valor animado en el instante absoluto [absMs] de la línea de tiempo.
   double valueAt(KeyProp p, int absMs) =>
@@ -412,68 +426,70 @@ class OverlayItem {
   int get endMs => startMs + durationMs;
 
   OverlayItem copy({bool newIdentity = false}) => OverlayItem(
-        id: newIdentity ? newId() : id,
-        path: path,
-        name: name,
-        kind: kind,
-        sourceDurationMs: sourceDurationMs,
-        hasAudio: hasAudio,
-        startMs: startMs,
-        inMs: inMs,
-        outMs: outMs,
-        x: x,
-        y: y,
-        scale: scale,
-        opacity: opacity,
-        volume: volume,
-        track: track,
-        thumbPath: thumbPath,
-        keys: keys.map((k) => k.copy()).toList(),
-      );
+    id: newIdentity ? newId() : id,
+    path: path,
+    name: name,
+    kind: kind,
+    sourceDurationMs: sourceDurationMs,
+    hasAudio: hasAudio,
+    startMs: startMs,
+    inMs: inMs,
+    outMs: outMs,
+    x: x,
+    y: y,
+    scale: scale,
+    opacity: opacity,
+    volume: volume,
+    track: track,
+    thumbPath: thumbPath,
+    keys: keys.map((k) => k.copy()).toList(),
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'path': path,
-        'name': name,
-        'kind': kind.name,
-        'sourceDurationMs': sourceDurationMs,
-        'hasAudio': hasAudio,
-        'startMs': startMs,
-        'inMs': inMs,
-        'outMs': outMs,
-        'x': x,
-        'y': y,
-        'scale': scale,
-        'opacity': opacity,
-        'volume': volume,
-        'track': track,
-        'thumbPath': thumbPath,
-        'keys': keys.map((k) => k.toJson()).toList(),
-      };
+    'id': id,
+    'path': path,
+    'name': name,
+    'kind': kind.name,
+    'sourceDurationMs': sourceDurationMs,
+    'hasAudio': hasAudio,
+    'startMs': startMs,
+    'inMs': inMs,
+    'outMs': outMs,
+    'x': x,
+    'y': y,
+    'scale': scale,
+    'opacity': opacity,
+    'volume': volume,
+    'track': track,
+    'thumbPath': thumbPath,
+    'keys': keys.map((k) => k.toJson()).toList(),
+  };
 
   factory OverlayItem.fromJson(Map<String, dynamic> j) => OverlayItem(
-        id: j['id'],
-        path: j['path'],
-        name: j['name'] ?? '',
-        kind: ClipKind.values
-            .firstWhere((k) => k.name == j['kind'], orElse: () => ClipKind.video),
-        sourceDurationMs: j['sourceDurationMs'] ?? 0,
-        hasAudio: j['hasAudio'] ?? false,
-        startMs: j['startMs'] ?? 0,
-        inMs: j['inMs'] ?? 0,
-        outMs: j['outMs'] ?? 0,
-        x: (j['x'] ?? 0.75).toDouble(),
-        y: (j['y'] ?? 0.25).toDouble(),
-        scale: (j['scale'] ?? 0.35).toDouble(),
-        opacity: (j['opacity'] ?? 1).toDouble(),
-        volume: (j['volume'] ?? 1).toDouble(),
-        track: j['track'] ?? 0,
-        thumbPath: j['thumbPath'],
-        keys: [
-          for (final k in (j['keys'] as List? ?? []))
-            Keyframe.fromJson(Map<String, dynamic>.from(k))
-        ],
-      );
+    id: j['id'],
+    path: j['path'],
+    name: j['name'] ?? '',
+    kind: ClipKind.values.firstWhere(
+      (k) => k.name == j['kind'],
+      orElse: () => ClipKind.video,
+    ),
+    sourceDurationMs: j['sourceDurationMs'] ?? 0,
+    hasAudio: j['hasAudio'] ?? false,
+    startMs: j['startMs'] ?? 0,
+    inMs: j['inMs'] ?? 0,
+    outMs: j['outMs'] ?? 0,
+    x: (j['x'] ?? 0.75).toDouble(),
+    y: (j['y'] ?? 0.25).toDouble(),
+    scale: (j['scale'] ?? 0.35).toDouble(),
+    opacity: (j['opacity'] ?? 1).toDouble(),
+    volume: (j['volume'] ?? 1).toDouble(),
+    track: j['track'] ?? 0,
+    thumbPath: j['thumbPath'],
+    keys: [
+      for (final k in (j['keys'] as List? ?? []))
+        Keyframe.fromJson(Map<String, dynamic>.from(k)),
+    ],
+  );
 }
 
 /// Transiciones disponibles (nombre de FFmpeg `xfade` → etiqueta).
@@ -504,11 +520,18 @@ class TrashEntry {
   final String type; // clip | text | audio | overlay
   final Map<String, dynamic> data;
   final DateTime deletedAt;
-  TrashEntry(this.type, this.data, [DateTime? at]) : deletedAt = at ?? DateTime.now();
-  Map<String, dynamic> toJson() =>
-      {'type': type, 'data': data, 'at': deletedAt.toIso8601String()};
+  TrashEntry(this.type, this.data, [DateTime? at])
+    : deletedAt = at ?? DateTime.now();
+  Map<String, dynamic> toJson() => {
+    'type': type,
+    'data': data,
+    'at': deletedAt.toIso8601String(),
+  };
   factory TrashEntry.fromJson(Map<String, dynamic> j) => TrashEntry(
-      j['type'], Map<String, dynamic>.from(j['data']), DateTime.tryParse(j['at'] ?? ''));
+    j['type'],
+    Map<String, dynamic>.from(j['data']),
+    DateTime.tryParse(j['at'] ?? ''),
+  );
 }
 
 class AspectPreset {
@@ -567,28 +590,30 @@ class Project {
     Set<String>? lockedTracks,
     Set<String>? hiddenTracks,
     DateTime? updatedAt,
-  })  : id = id ?? newId(),
-        clips = clips ?? [],
-        texts = texts ?? [],
-        audios = audios ?? [],
-        overlays = overlays ?? [],
-        markers = markers ?? [],
-        tags = tags ?? [],
-        trash = trash ?? [],
-        trackNames = trackNames ?? {},
-        mutedTracks = mutedTracks ?? {},
-        lockedTracks = lockedTracks ?? {},
-        hiddenTracks = hiddenTracks ?? {},
-        updatedAt = updatedAt ?? DateTime.now();
+  }) : id = id ?? newId(),
+       clips = clips ?? [],
+       texts = texts ?? [],
+       audios = audios ?? [],
+       overlays = overlays ?? [],
+       markers = markers ?? [],
+       tags = tags ?? [],
+       trash = trash ?? [],
+       trackNames = trackNames ?? {},
+       mutedTracks = mutedTracks ?? {},
+       lockedTracks = lockedTracks ?? {},
+       hiddenTracks = hiddenTracks ?? {},
+       updatedAt = updatedAt ?? DateTime.now();
 
   double get aspect => aspectW / aspectH;
 
   // ---- Pistas -----------------------------------------------------------
   // ids: 'text', 'v' (principal), 'o0'.. (capas), 'a0'.. (audio)
-  int get audioTrackCount =>
-      audios.fold<int>(0, (m, a) => a.track + 1 > m ? a.track + 1 : m).clamp(1, 99);
-  int get overlayTrackCount =>
-      overlays.fold<int>(0, (m, a) => a.track + 1 > m ? a.track + 1 : m).clamp(1, 99);
+  int get audioTrackCount => audios
+      .fold<int>(0, (m, a) => a.track + 1 > m ? a.track + 1 : m)
+      .clamp(1, 99);
+  int get overlayTrackCount => overlays
+      .fold<int>(0, (m, a) => a.track + 1 > m ? a.track + 1 : m)
+      .clamp(1, 99);
 
   String trackName(String id) {
     final n = trackNames[id];
@@ -631,32 +656,34 @@ class Project {
   }
 
   Map<String, dynamic> toJson() => {
-        'version': 2,
-        'id': id,
-        'name': name,
-        'aspectW': aspectW,
-        'aspectH': aspectH,
-        'fps': fps,
-        'ripple': ripple,
-        'clips': clips.map((c) => c.toJson()).toList(),
-        'texts': texts.map((t) => t.toJson()).toList(),
-        'audios': audios.map((a) => a.toJson()).toList(),
-        'overlays': overlays.map((o) => o.toJson()).toList(),
-        'markers': markers.map((m) => m.toJson()).toList(),
-        'tags': tags,
-        'trash': trash.map((t) => t.toJson()).toList(),
-        'trackNames': trackNames,
-        'mutedTracks': mutedTracks.toList(),
-        'lockedTracks': lockedTracks.toList(),
-        'hiddenTracks': hiddenTracks.toList(),
-        'updatedAt': updatedAt.toIso8601String(),
-      };
+    'version': 2,
+    'id': id,
+    'name': name,
+    'aspectW': aspectW,
+    'aspectH': aspectH,
+    'fps': fps,
+    'ripple': ripple,
+    'clips': clips.map((c) => c.toJson()).toList(),
+    'texts': texts.map((t) => t.toJson()).toList(),
+    'audios': audios.map((a) => a.toJson()).toList(),
+    'overlays': overlays.map((o) => o.toJson()).toList(),
+    'markers': markers.map((m) => m.toJson()).toList(),
+    'tags': tags,
+    'trash': trash.map((t) => t.toJson()).toList(),
+    'trackNames': trackNames,
+    'mutedTracks': mutedTracks.toList(),
+    'lockedTracks': lockedTracks.toList(),
+    'hiddenTracks': hiddenTracks.toList(),
+    'updatedAt': updatedAt.toIso8601String(),
+  };
 
   String encode() => jsonEncode(toJson());
 
   factory Project.fromJson(Map<String, dynamic> j) {
     List<T> list<T>(String k, T Function(Map<String, dynamic>) f) =>
-        (j[k] as List? ?? []).map((e) => f(Map<String, dynamic>.from(e))).toList();
+        (j[k] as List? ?? [])
+            .map((e) => f(Map<String, dynamic>.from(e)))
+            .toList();
     return Project(
       id: j['id'],
       name: j['name'] ?? 'Proyecto',
