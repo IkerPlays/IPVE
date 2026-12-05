@@ -417,6 +417,15 @@ class _Toolbar extends StatelessWidget {
         }),
       );
       tools.add(_Tool(Icons.ac_unit, 'Congelar', ed.freezeFrame));
+      if (ed.multi.length >= 2) {
+        tools.add(_Tool(Icons.layers, 'Compuesto', () async {
+          final err = await ed.makeCompound();
+          if (err != null && ctx.mounted) {
+            ScaffoldMessenger.of(ctx)
+                .showSnackBar(SnackBar(content: Text(err)));
+          }
+        }));
+      }
     }
     tools.add(_Tool(Icons.flag_outlined, 'Marcador', ed.addMarker));
 

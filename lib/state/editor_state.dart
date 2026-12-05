@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/project.dart';
+import '../services/export/export_models.dart';
+import '../services/export/exporter.dart';
 import '../services/media_tools.dart';
 import '../services/project_store.dart';
 
@@ -485,6 +487,71 @@ class EditorState extends ChangeNotifier {
     project.clips.insert(insertAt, img);
     selection = Selection(SelectionType.clip, img.id);
     commit(label: 'Congelar fotograma');
+  }
+
+  /// Clip compuesto: renderiza los clips seleccionados (consecutivos) a un solo
+  /// archivo y los sustituye por un único clip. Devuelve un mensaje de error o null.
+  Future<String?> makeCompound() async {
+    if (project.isLocked('v') || multi.length < 2) {
+      return 'Selecciona 2 o más clips (Ctrl/Mayús + clic o pulsación larga).';
+    }
+    final idx = [
+      for (var i = 0; i < project.clips.length; i++)
+        if (multi.contains(project.clips[i].id)) i
+    ];
+    if (idx.last - idx.first != idx.length - 1) {
+      return 'Los clips seleccionados deben ser consecutivos.';
+    }
+    busy = true;
+    notifyListeners();
+    try {
+      final sub = Project(
+        name: 'compuesto',
+        aspectW: project.aspectW,
+        aspectH: project.aspectH,
+        fps: project.fps,
+        clips: [for (final i in idx) project.clips[i].copy()],
+      );
+      final thumbs = await ProjectStore.thumbsDir();
+      final id = newId();
+      final out = p.join(thumbs.path, 'compound_$id.mp4');
+      final ex = Exporter.create();
+      await ex.export(
+        sub,
+        ExportSettings(
+            shortSide: 1080, fps: project.fps, quality: Quality.high),
+        outputPath: out,
+        onProgress: (_) {},
+      );
+      final info = await MediaTools.probe(out);
+      final thumb = await MediaTools.thumbnail(
+          out, p.join(thumbs.path, '$id.jpg'),
+          atMs: math.min(500, info.durationMs ~/ 2));
+      final c = MediaClip(
+        id: id,
+        path: out,
+        name: 'Clip compuesto',
+        kind: ClipKind.video,
+        sourceDurationMs: info.durationMs,
+        width: info.width,
+        height: info.height,
+        hasAudio: info.hasAudio,
+        inMs: 0,
+        outMs: info.durationMs,
+        thumbPath: thumb,
+      );
+      project.clips.replaceRange(idx.first, idx.last + 1, [c]);
+      multi.clear();
+      selection = Selection(SelectionType.clip, c.id);
+      commit(label: 'Clip compuesto');
+      unawaited(_buildStrip(c, thumbs.path));
+      return null;
+    } catch (e) {
+      return 'No se pudo crear el clip compuesto: $e';
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> replaceSelectedClip(String path) async {

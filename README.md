@@ -10,6 +10,7 @@ codificación acelerada por GPU y **auto-actualizador** integrado. Hecho por Ike
 - Dividir, recortar (tiradores), duplicar, reordenar, velocidad (0.1×–8×), volumen, rotar, espejo, ajustar/rellenar.
 - Color: brillo, contraste, saturación, desenfoque y filtros (B/N, sepia, vintage, frío, cálido); fundidos.
 - Textos con color, tamaño, posición y fondo; música/audio con volumen, recorte y posición libre.
+- **Tanda 1 (edición y línea de tiempo)**: transiciones (xfade), capas PiP con **keyframes y curvas**, varias pistas de audio/capa con bloquear/silenciar/ocultar, marcadores, imán (snap), arrastrar para reordenar, ripple, congelar fotograma, reemplazar clip, copiar/pegar ajustes, selección múltiple, **clips compuestos**, slip/roll, miniaturas y forma de onda, timecode con fotogramas, atajos configurables, papelera e historial.
 - Vista previa en GPU (libmpv vía `media_kit`).
 - **Exportación** 480p → 8K, 24–120 fps, H.264 / HEVC, 4 niveles de calidad.
   - **Windows**: FFmpeg incluido; detecta y usa **NVENC (NVIDIA) / QuickSync (Intel) / AMF (AMD)** y cae a CPU (x264/x265) si no hay GPU compatible o si el encoder falla.
