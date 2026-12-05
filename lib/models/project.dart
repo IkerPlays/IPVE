@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:uuid/uuid.dart';
 
@@ -964,6 +965,48 @@ class Project {
     'hiddenTracks': hiddenTracks.toList(),
     'updatedAt': updatedAt.toIso8601String(),
   };
+
+  /// Aplica [f] a todas las rutas de medios del proyecto.
+  void mapPaths(String Function(String) f) {
+    for (final c in clips) {
+      c.path = f(c.path);
+      c.proxyPath = null;
+      if (c.adjust.lut != null) c.adjust.lut = f(c.adjust.lut!);
+    }
+    for (final a in audios) {
+      a.path = f(a.path);
+    }
+    for (final o in overlays) {
+      o.path = f(o.path);
+    }
+    if (watermark != null) watermark = f(watermark!);
+  }
+
+  /// Quita miniaturas, ondas y proxys (se regeneran al abrir el proyecto).
+  void thumbnailsReset() {
+    for (final c in clips) {
+      c.thumbPath = null;
+      c.strip = [];
+      c.proxyPath = null;
+    }
+    for (final a in audios) {
+      a.wavePath = null;
+    }
+    for (final o in overlays) {
+      o.thumbPath = null;
+    }
+  }
+
+  /// Rutas de medios que ya no existen en disco.
+  List<String> missingMedia() {
+    final all = <String>{
+      for (final c in clips) c.path,
+      for (final a in audios) a.path,
+      for (final o in overlays) o.path,
+      ?watermark,
+    };
+    return all.where((x) => !File(x).existsSync()).toList();
+  }
 
   String encode() => jsonEncode(toJson());
 

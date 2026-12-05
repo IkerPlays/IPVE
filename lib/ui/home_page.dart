@@ -1,11 +1,14 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/project.dart';
 import '../services/project_store.dart';
 import '../services/update/update_service.dart';
 import 'editor_page.dart';
+import 'help_dialog.dart';
 import 'theme.dart';
 import 'updates_page.dart';
 
@@ -25,6 +28,9 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showFirstRunTips(context);
+    });
     _load();
     _checkUpdates();
   }
@@ -110,11 +116,70 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _open(Project p) async {
+    final missing = p.missingMedia();
+    if (missing.isNotEmpty && mounted) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Faltan archivos'),
+          content: Text(
+            '${missing.length} archivo(s) del proyecto no están en su sitio '
+            '(movidos o borrados):\n\n'
+            '${missing.take(5).map((e) => '• ${e.split(RegExp(r'[\\/]')).last}').join('\n')}'
+            '${missing.length > 5 ? '\n…' : ''}',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, 'skip'), child: const Text('Abrir igualmente')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, 'relink'), child: const Text('Buscar en una carpeta')),
+          ],
+        ),
+      );
+      if (choice == 'relink') {
+        final du = await FilePicker.pickDirectory();
+        if (du != null) {
+          final n = await ProjectStore.relink(p, du.toFilePath(windows: Platform.isWindows));
+          await ProjectStore.save(p);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n archivo(s) enlazados de nuevo')));
+          }
+        }
+      }
+    }
+    if (!mounted) return;
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => EditorPage(project: p)),
     );
     _load();
+  }
+
+  Future<void> _importProject() async {
+    final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['json']);
+    final path = r.isEmpty ? null : r.first.path;
+    if (path == null) return;
+    try {
+      final proj = await ProjectStore.importPackage(path);
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Proyecto importado: ${proj.name}')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo importar: $e')));
+      }
+    }
+  }
+
+  Future<void> _backup(Project p) async {
+    final du = await FilePicker.pickDirectory();
+    if (du == null) return;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Empaquetando proyecto…')));
+    }
+    final dir = await ProjectStore.package(p, du.toFilePath(windows: Platform.isWindows));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Copia guardada en ${dir.path}')));
+    }
   }
 
   Future<void> _editTags(Project p) async {
@@ -218,6 +283,16 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Importar proyecto (.ipve)',
+            icon: const Icon(Icons.file_open_outlined),
+            onPressed: _importProject,
+          ),
+          IconButton(
+            tooltip: 'Ayuda y diagnóstico',
+            icon: const Icon(Icons.help_outline),
+            onPressed: () => showHelpDialog(context),
+          ),
+          IconButton(
             tooltip: 'Actualizaciones',
             icon: Badge(
               isLabelVisible: _update != null,
@@ -311,6 +386,7 @@ class _HomePageState extends State<HomePage> {
                       onTap: () => _open(projects[i]),
                       onDelete: () => _delete(projects[i]),
                       onTags: () => _editTags(projects[i]),
+                      onBackup: () => _backup(projects[i]),
                     ),
                   ),
           ),
@@ -325,11 +401,13 @@ class _ProjectCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onDelete;
   final VoidCallback onTags;
+  final VoidCallback onBackup;
   const _ProjectCard({
     required this.project,
     required this.onTap,
     required this.onDelete,
     required this.onTags,
+    required this.onBackup,
   });
 
   @override
@@ -385,11 +463,19 @@ class _ProjectCard extends StatelessWidget {
                   ),
                   PopupMenuButton<String>(
                     icon: const Icon(Icons.more_vert, size: 20),
-                    onSelected: (v) => v == 'tags' ? onTags() : onDelete(),
+                    onSelected: (v) => switch (v) {
+                      'tags' => onTags(),
+                      'backup' => onBackup(),
+                      _ => onDelete(),
+                    },
                     itemBuilder: (_) => const [
                       PopupMenuItem(
                         value: 'tags',
                         child: Text('Etiquetas / carpeta'),
+                      ),
+                      PopupMenuItem(
+                        value: 'backup',
+                        child: Text('Copia de seguridad (con medios)'),
                       ),
                       PopupMenuItem(value: 'del', child: Text('Eliminar')),
                     ],
