@@ -138,6 +138,118 @@ class MediaTools {
   }
 
   /// Tira de [count] miniaturas repartidas por todo el vídeo.
+  // ---- Análisis automático (escritorio, con FFmpeg) --------------------------
+
+  /// Instantes (ms del archivo) donde cambia la escena.
+  static Future<List<int>> detectScenes(String path, int inMs, int outMs,
+      {double threshold = 0.35}) async {
+    final r = await Process.run(FfmpegLocator.ffmpeg, [
+      '-hide_banner', '-nostdin', '-ss', '${inMs / 1000}', '-t', '${(outMs - inMs) / 1000}',
+      '-i', path, '-vf', "select='gt(scene,$threshold)',showinfo", '-an', '-f', 'null', '-',
+    ]);
+    final out = <int>[];
+    for (final m in RegExp(r'pts_time:([0-9.]+)').allMatches('${r.stderr}')) {
+      out.add(inMs + (double.parse(m[1]!) * 1000).round());
+    }
+    return out;
+  }
+
+  /// Tramos de silencio (ms del archivo).
+  static Future<List<(int, int)>> detectSilence(String path, int inMs, int outMs,
+      {double noiseDb = -35, double minSec = 0.5}) async {
+    final r = await Process.run(FfmpegLocator.ffmpeg, [
+      '-hide_banner', '-nostdin', '-ss', '${inMs / 1000}', '-t', '${(outMs - inMs) / 1000}',
+      '-i', path, '-vn', '-af', 'silencedetect=noise=${noiseDb}dB:d=$minSec', '-f', 'null', '-',
+    ]);
+    final text = '${r.stderr}';
+    final starts = RegExp(r'silence_start: (-?[0-9.]+)').allMatches(text).map((m) => double.parse(m[1]!)).toList();
+    final ends = RegExp(r'silence_end: ([0-9.]+)').allMatches(text).map((m) => double.parse(m[1]!)).toList();
+    final res = <(int, int)>[];
+    for (var i = 0; i < starts.length; i++) {
+      final s = (starts[i].clamp(0, double.infinity) * 1000).round();
+      final e = i < ends.length ? (ends[i] * 1000).round() : outMs - inMs;
+      res.add((inMs + s, inMs + e));
+    }
+    return res;
+  }
+
+  /// Golpes de ritmo aproximados (ms desde el inicio del recorte) por picos de energía.
+  static Future<List<int>> detectBeats(String path, int inMs, int outMs) async {
+    final r = await Process.run(FfmpegLocator.ffmpeg, [
+      '-hide_banner', '-nostdin', '-ss', '${inMs / 1000}', '-t', '${(outMs - inMs) / 1000}',
+      '-i', path, '-vn', '-ac', '1', '-af',
+      'asetnsamples=n=2205,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-',
+      '-f', 'null', '-',
+    ]);
+    final times = <double>[];
+    final levels = <double>[];
+    double? t;
+    for (final line in '${r.stdout}'.split('\n')) {
+      final mt = RegExp(r'pts_time:([0-9.]+)').firstMatch(line);
+      if (mt != null) t = double.parse(mt[1]!);
+      final ml = RegExp(r'RMS_level=(-?[0-9.]+|-inf)').firstMatch(line);
+      if (ml != null && t != null) {
+        times.add(t);
+        levels.add(ml[1] == '-inf' ? -90 : double.parse(ml[1]!));
+      }
+    }
+    if (levels.length < 5) return [];
+    final mean = levels.reduce((a, b) => a + b) / levels.length;
+    final beats = <int>[];
+    var last = -1.0;
+    for (var i = 2; i < levels.length - 2; i++) {
+      final v = levels[i];
+      final isPeak = v > mean + 3 &&
+          v >= levels[i - 1] && v > levels[i + 1] &&
+          v >= levels[i - 2] && v >= levels[i + 2];
+      if (isPeak && times[i] - last >= 0.28) {
+        beats.add((times[i] * 1000).round());
+        last = times[i];
+      }
+    }
+    return beats;
+  }
+
+  /// Locución con la voz de Windows (SAPI). Devuelve la ruta del WAV o null.
+  static Future<String?> textToSpeech(String text, String out) async {
+    if (!Platform.isWindows) return null;
+    final tmp = '$out.txt';
+    await File(tmp).writeAsString(text);
+    final script =
+        "Add-Type -AssemblyName System.Speech; "
+        "\$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        "\$s.SetOutputToWaveFile('${out.replaceAll("'", "''")}'); "
+        "\$s.Speak([IO.File]::ReadAllText('${tmp.replaceAll("'", "''")}')); \$s.Dispose()";
+    final r = await Process.run('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]);
+    try {
+      await File(tmp).delete();
+    } catch (_) {}
+    return r.exitCode == 0 && File(out).existsSync() ? out : null;
+  }
+
+  /// Proxy de vista previa: [height] px, fotograma clave cada 10, poca CPU.
+  static Future<bool> makeProxy(String path, String out, int height) async {
+    try {
+      final tmp = '$out.part.mp4';
+      final r = await Process.run(FfmpegLocator.ffmpeg, [
+        '-y', '-hide_banner', '-loglevel', 'error', '-nostdin',
+        '-i', path,
+        '-vf', 'scale=-2:$height',
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27',
+        '-g', '10', '-keyint_min', '10', '-pix_fmt', 'yuv420p',
+        '-threads', '${(Platform.numberOfProcessors / 3).ceil().clamp(1, 4)}',
+        '-c:a', 'aac', '-b:a', '128k',
+        '-movflags', '+faststart',
+        tmp,
+      ]);
+      if (r.exitCode != 0) return false;
+      await File(tmp).rename(out);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<List<String>> strip(
     String path,
     String dir,

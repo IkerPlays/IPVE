@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -85,8 +86,14 @@ class PreviewController extends ChangeNotifier {
     return i < 0 ? null : editor.project.clips[i];
   }
 
+  /// Archivo que se reproduce en la vista previa (proxy si existe).
+  String _src(MediaClip c) {
+    final px = c.proxyPath;
+    return px != null && File(px).existsSync() ? px : c.path;
+  }
+
   String _keyOf(MediaClip c) =>
-      '${c.id}|${c.path}|${c.speed}|${c.volume}|'
+      '${c.id}|${_src(c)}|${c.speed}|${c.volume}|'
       '${c.rotation}|${c.flipH}|${c.flipV}|${c.fill}|'
       '${editor.project.isMuted('v')}|${colorFilters(c.adjust)}|${c.fx.toJson()}';
 
@@ -180,7 +187,7 @@ class PreviewController extends ChangeNotifier {
       _loading = true;
       _loadedKey = key;
       await player.open(
-        Media(c.path, start: Duration(milliseconds: srcMs)),
+        Media(_src(c), start: Duration(milliseconds: srcMs)),
         play: false,
       );
       if (seq != _loadSeq) return;

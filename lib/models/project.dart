@@ -289,6 +289,7 @@ class MediaClip {
   Adjustments adjust;
   ClipFx fx;
   AudioFx afx;
+  String? proxyPath; // copia ligera para la vista previa
   String? thumbPath;
   List<String> strip; // miniaturas repartidas por el clip original
   String transition; // transición hacia el clip siguiente
@@ -316,6 +317,7 @@ class MediaClip {
     Adjustments? adjust,
     ClipFx? fx,
     AudioFx? afx,
+    this.proxyPath,
     this.thumbPath,
     List<String>? strip,
     this.transition = 'none',
@@ -351,6 +353,7 @@ class MediaClip {
     adjust: adjust.copy(),
     fx: fx.copy(),
     afx: afx.copy(),
+    proxyPath: proxyPath,
     thumbPath: thumbPath,
     strip: List.of(strip),
     transition: transition,
@@ -379,6 +382,7 @@ class MediaClip {
     'adjust': adjust.toJson(),
     'fx': fx.toJson(),
     'afx': afx.toJson(),
+    'proxyPath': proxyPath,
     'thumbPath': thumbPath,
     'strip': strip,
     'transition': transition,
@@ -416,6 +420,7 @@ class MediaClip {
     afx: j['afx'] == null
         ? null
         : AudioFx.fromJson(Map<String, dynamic>.from(j['afx'])),
+    proxyPath: j['proxyPath'],
     thumbPath: j['thumbPath'],
     strip: (j['strip'] as List?)?.cast<String>(),
     transition: j['transition'] ?? 'none',

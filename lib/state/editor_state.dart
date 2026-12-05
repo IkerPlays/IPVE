@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/project.dart';
+import '../services/app_settings.dart';
 import '../services/export/export_models.dart';
 import '../services/export/exporter.dart';
 import '../services/media_tools.dart';
@@ -292,7 +293,42 @@ class EditorState extends ChangeNotifier {
       commit(label: 'Importar medios', notify: false);
     } finally {
       busy = false;
+      unawaited(ensureProxies());
       notifyListeners();
+    }
+  }
+
+  bool _proxyRunning = false;
+
+  /// Crea proxys ligeros (baja resolución, GOP corto) de los vídeos pesados para
+  /// que la vista previa y el arrastre del cabezal vayan fluidos. Solo escritorio.
+  Future<void> ensureProxies() async {
+    if (Platform.isAndroid || AppSettings.proxyHeight <= 0 || _proxyRunning) return;
+    _proxyRunning = true;
+    try {
+      final h = AppSettings.proxyHeight;
+      final dir = await ProjectStore.thumbsDir();
+      for (final c in List.of(project.clips)) {
+        if (c.kind != ClipKind.video) continue;
+        final px = c.proxyPath;
+        if (px != null && File(px).existsSync()) continue;
+        final srcH = c.height > c.width ? c.width : c.height;
+        if (srcH <= h * 1.3) {
+          c.proxyPath = null;
+          continue;
+        }
+        final out = p.join(dir.path, 'proxy_${c.path.hashCode.toUnsigned(31)}_$h.mp4');
+        if (!File(out).existsSync()) {
+          final r = await MediaTools.makeProxy(c.path, out, h);
+          if (!r) continue;
+        }
+        for (final o in project.clips.where((e) => e.path == c.path)) {
+          o.proxyPath = out;
+        }
+        notifyListeners();
+      }
+    } finally {
+      _proxyRunning = false;
     }
   }
 
@@ -1030,6 +1066,151 @@ class EditorState extends ChangeNotifier {
   }
 
   // ---- Marcadores ----------------------------------------------------------------------
+
+  // ---- Automatización (análisis con FFmpeg) --------------------------------------
+
+  /// Divide el clip seleccionado en cada cambio de escena. Devuelve nº de cortes.
+  Future<int> autoSplitScenes() async {
+    final c = selectedClip;
+    if (c == null || c.kind != ClipKind.video || project.isLocked('v')) return 0;
+    busy = true;
+    notifyListeners();
+    try {
+      final cuts = await MediaTools.detectScenes(c.path, c.inMs, c.outMs);
+      final id = c.id;
+      var n = 0;
+      for (final srcMs in cuts.reversed) {
+        final i = project.clips.indexWhere((e) => e.id == id);
+        if (i < 0) break;
+        final cl = project.clips[i];
+        final local = ((srcMs - cl.inMs) / cl.speed).round();
+        if (local < 400 || cl.durationMs - local < 400) continue;
+        final cut = cl.inMs + (local * cl.speed).round();
+        final right = cl.copy(newIdentity: true)
+          ..inMs = cut
+          ..fadeInMs = 0;
+        cl
+          ..outMs = cut
+          ..fadeOutMs = 0
+          ..transition = 'none';
+        project.clips.insert(i + 1, right);
+        n++;
+      }
+      if (n > 0) commit(label: 'Cortar por escenas');
+      return n;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Elimina los silencios del clip seleccionado. Devuelve cuántos tramos quitó.
+  Future<int> removeSilences() async {
+    final c = selectedClip;
+    if (c == null || c.kind != ClipKind.video || !c.hasAudio || project.isLocked('v')) return 0;
+    busy = true;
+    notifyListeners();
+    try {
+      final sil = await MediaTools.detectSilence(c.path, c.inMs, c.outMs);
+      if (sil.isEmpty) return 0;
+      final keep = <(int, int)>[];
+      var cur = c.inMs;
+      for (final (s, e) in sil) {
+        if (s - cur > 150) keep.add((cur, s));
+        cur = e;
+      }
+      if (c.outMs - cur > 150) keep.add((cur, c.outMs));
+      if (keep.isEmpty) return 0;
+      final i = project.clips.indexWhere((e) => e.id == c.id);
+      final parts = [
+        for (final (a, b) in keep)
+          c.copy(newIdentity: true)
+            ..inMs = a
+            ..outMs = b
+            ..fadeInMs = 0
+            ..fadeOutMs = 0
+            ..transition = 'none',
+      ];
+      project.clips.replaceRange(i, i + 1, parts);
+      selection = Selection(SelectionType.clip, parts.first.id);
+      commit(label: 'Quitar silencios');
+      return sil.length;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Marcadores en los golpes de ritmo del audio (o del clip) seleccionado.
+  Future<int> beatMarkers() async {
+    final a = selectedAudio;
+    final c = selectedClip;
+    String? path;
+    int inMs = 0, outMs = 0, start = 0;
+    var speed = 1.0;
+    if (a != null) {
+      path = a.path;
+      inMs = a.inMs;
+      outMs = a.outMs;
+      start = a.startMs;
+    } else if (c != null && c.kind == ClipKind.video && c.hasAudio) {
+      path = c.path;
+      inMs = c.inMs;
+      outMs = c.outMs;
+      start = project.clipStart(project.clips.indexOf(c));
+      speed = c.speed;
+    }
+    if (path == null) return 0;
+    busy = true;
+    notifyListeners();
+    try {
+      final beats = await MediaTools.detectBeats(path, inMs, outMs);
+      for (final b in beats) {
+        project.markers.add(Marker(
+          ms: start + (b / speed).round(),
+          name: 'Beat',
+          color: 0xFFFF9F0A,
+        ));
+      }
+      if (beats.isNotEmpty) commit(label: 'Marcadores de ritmo');
+      return beats.length;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Genera una locución con la voz del sistema y la añade como audio.
+  Future<bool> addSpeech(String text) async {
+    busy = true;
+    notifyListeners();
+    try {
+      final dir = await ProjectStore.thumbsDir();
+      final out = p.join(dir.path, 'tts_${newId()}.wav');
+      final r = await MediaTools.textToSpeech(text, out);
+      if (r == null) return false;
+      await addAudio(r);
+      return true;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Guarda el fotograma bajo el cabezal como imagen PNG (sin efectos).
+  Future<String?> exportFrame(String dir) async {
+    final i = clipIndexAt(playheadMs);
+    if (i < 0) return null;
+    final c = project.clips[i];
+    final local = playheadMs - project.clipStart(i);
+    final srcMs = (c.inMs + local * c.speed).round();
+    final out = p.join(dir, '${project.name}_${playheadMs}ms.png');
+    if (c.kind == ClipKind.image) {
+      await File(c.path).copy(out);
+      return out;
+    }
+    return MediaTools.thumbnail(c.path, out, atMs: srcMs, maxHeight: 0);
+  }
 
   void addMarker() {
     final m = Marker(

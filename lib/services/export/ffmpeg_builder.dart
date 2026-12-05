@@ -43,6 +43,10 @@ List<double> _atempoChain(double speed) {
 String colorFilters(Adjustments a) {
   final f = <String>[];
   final k = a.get('intensity', 1);
+  if (a.get('vdenoise') > 0) {
+    final d = a.get('vdenoise');
+    f.add('hqdn3d=${_s(2 + 6 * d)}:${_s(1.5 + 4 * d)}:${_s(3 + 8 * d)}:${_s(2 + 5 * d)}');
+  }
   if (a.auto) f.add('normalize=smoothing=20');
   if (a.get('exposure') != 0) {
     f.add('exposure=exposure=${_s(a.get('exposure') * 2)}:black=0');
@@ -182,6 +186,12 @@ FfmpegJob buildFfmpegJob({
     'error',
     '-hwaccel',
     'auto',
+    if (settings.threads > 0) ...[
+      '-filter_threads',
+      '${settings.threads}',
+      '-filter_complex_threads',
+      '${settings.threads}',
+    ],
   ];
 
   // --- Entradas -----------------------------------------------------------

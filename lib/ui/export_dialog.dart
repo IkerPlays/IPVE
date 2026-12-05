@@ -6,7 +6,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/project.dart';
+import '../services/app_settings.dart';
 import '../services/export/export_models.dart';
+import '../services/export/desktop_exporter.dart';
 import '../services/export/exporter.dart';
 import 'theme.dart';
 
@@ -29,7 +31,9 @@ class _ExportDialog extends StatefulWidget {
 }
 
 class _ExportDialogState extends State<_ExportDialog> {
-  final settings = ExportSettings();
+  final settings = ExportSettings(
+    threads: AppSettings.cpuPercent < 100 ? AppSettings.threads : 0,
+  );
   final exporter = Exporter.create();
   _Phase phase = _Phase.config;
   double progress = 0;
@@ -377,6 +381,11 @@ class _ExportDialogState extends State<_ExportDialog> {
         style: const TextStyle(color: Colors.white54),
       ),
       const SizedBox(height: 8),
+      if (Platform.isWindows)
+        Text(
+          DesktopExporter.liveStats,
+          style: const TextStyle(color: kAccent, fontSize: 12),
+        ),
       Text(
         'Codificando con ${encoder?.label ?? ''}',
         style: const TextStyle(color: Colors.white54, fontSize: 12),

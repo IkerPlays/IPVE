@@ -79,6 +79,7 @@ class ExportSettings {
   int targetMb; // 0 = sin límite de tamaño
   int? rangeStartMs, rangeEndMs; // exportar solo un fragmento
   bool watermark;
+  int threads; // 0 = automático
 
   ExportSettings({
     this.shortSide = 1080,
@@ -92,6 +93,7 @@ class ExportSettings {
     this.rangeStartMs,
     this.rangeEndMs,
     this.watermark = true,
+    this.threads = 0,
   });
 
   bool get audioOnly => const ['mp3', 'm4a', 'wav'].contains(container);

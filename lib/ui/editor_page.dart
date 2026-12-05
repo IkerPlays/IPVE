@@ -39,7 +39,9 @@ class EditorPage extends StatefulWidget {
 }
 
 class _EditorPageState extends State<EditorPage> {
-  late final EditorState editor = EditorState(widget.project)..ensureStrips();
+  late final EditorState editor = EditorState(widget.project)
+    ..ensureStrips()
+    ..ensureProxies();
   late final PreviewController preview = PreviewController(editor);
 
   @override
@@ -478,6 +480,9 @@ class _Toolbar extends StatelessWidget {
       }
     }
     tools.add(_Tool(Icons.flag_outlined, 'Marcador', ed.addMarker));
+    if (!Platform.isAndroid) {
+      tools.add(_Tool(Icons.auto_fix_high, 'Auto', () => showAutoSheet(ctx, ed, () => askText(ctx, title: 'Texto de la locución'))));
+    }
 
     if (sel == SelectionType.none) {
       tools.add(_Tool(Icons.tune, 'Proyecto', () => showProjectSheet(ctx, ed)));

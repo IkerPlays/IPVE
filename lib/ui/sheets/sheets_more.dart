@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'dart:io';
 
 import '../../models/audio_fx.dart';
+import '../../services/app_settings.dart';
 import '../../models/keyframes.dart';
 import '../../services/fonts.dart';
 import '../../models/project.dart';
@@ -416,6 +417,51 @@ Future<void> showProjectSheet(BuildContext context, EditorState ed) {
                 setS(() {});
               },
             ),
+            if (Platform.isWindows) ...[
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 12, 20, 4),
+                child: Text('Rendimiento', style: TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(spacing: 8, children: [
+                  for (final h in const [0, 360, 480, 720])
+                    ChoiceChip(
+                      label: Text(h == 0 ? 'Sin proxys' : 'Proxy ${h}p'),
+                      selected: AppSettings.proxyHeight == h,
+                      onSelected: (_) {
+                        AppSettings.proxyHeight = h;
+                        AppSettings.save();
+                        for (final c in p.clips) {
+                          c.proxyPath = null;
+                        }
+                        ed.ensureProxies();
+                        setS(() {});
+                      },
+                    ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: Wrap(spacing: 8, children: [
+                  for (final pc in const [25, 50, 75, 100])
+                    ChoiceChip(
+                      label: Text('CPU $pc%'),
+                      selected: AppSettings.cpuPercent == pc,
+                      onSelected: (_) {
+                        AppSettings.cpuPercent = pc;
+                        AppSettings.save();
+                        setS(() {});
+                      },
+                    ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                child: Text(AppSettings.recommendation,
+                    style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              ),
+            ],
             ListTile(
               dense: true,
               title: const Text('Marca de agua'),
@@ -1090,6 +1136,7 @@ Future<void> showColorProSheet(BuildContext context, EditorState ed) {
               sl('Grano de película', 'grain', 0, 1),
               sl('Nitidez', 'sharpen', 0, 1),
               sl('Aberración cromática', 'aberration', 0, 1),
+              sl('Limpiar ruido de vídeo', 'vdenoise', 0, 1),
               if (a.preset != FilterPreset.none)
                 sl('Intensidad del filtro', 'intensity', 0, 1, 1),
               head('LUT (.cube)'),
@@ -1579,5 +1626,61 @@ Future<void> showAudioProSheet(BuildContext context, EditorState ed) {
         );
       },
     ),
+  );
+}
+
+
+// ---- Automatización (tanda 8) -------------------------------------------------------
+
+Future<void> showAutoSheet(BuildContext context, EditorState ed,
+    Future<String?> Function() askText) {
+  return _sheet(
+    context,
+    (sheetCtx) {
+      void toast(String m) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+        }
+      }
+
+      Widget item(IconData i, String t, String sub, Future<void> Function() f) => ListTile(
+        dense: true,
+        leading: Icon(i, color: kAccent),
+        title: Text(t),
+        subtitle: Text(sub, style: const TextStyle(fontSize: 11)),
+        onTap: () async {
+          Navigator.pop(sheetCtx);
+          await f();
+        },
+      );
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        const Center(child: Text('Automatización', style: TextStyle(fontWeight: FontWeight.w700))),
+        item(Icons.content_cut, 'Cortar por escenas', 'Divide el clip en cada cambio de plano', () async {
+          final n = await ed.autoSplitScenes();
+          toast(n == 0 ? 'No se detectaron cambios de escena' : '$n cortes añadidos');
+        }),
+        item(Icons.volume_off, 'Quitar silencios', 'Elimina los tramos sin sonido del clip', () async {
+          final n = await ed.removeSilences();
+          toast(n == 0 ? 'No se encontraron silencios' : '$n silencios eliminados');
+        }),
+        item(Icons.music_note, 'Marcar el ritmo (beats)', 'Pone marcadores en los golpes del audio seleccionado', () async {
+          final n = await ed.beatMarkers();
+          toast(n == 0 ? 'No se detectaron golpes de ritmo' : '$n marcadores de ritmo');
+        }),
+        if (Platform.isWindows)
+          item(Icons.record_voice_over, 'Texto a voz', 'Crea una locución con la voz de Windows', () async {
+            final t = await askText();
+            if (t == null || t.trim().isEmpty) return;
+            final ok = await ed.addSpeech(t);
+            toast(ok ? 'Locución añadida' : 'No se pudo generar la voz');
+          }),
+        item(Icons.photo_camera_outlined, 'Guardar fotograma como imagen', 'PNG del fotograma bajo el cabezal', () async {
+          final du = await FilePicker.pickDirectory();
+          if (du == null) return;
+          final out = await ed.exportFrame(du.toFilePath(windows: Platform.isWindows));
+          toast(out == null ? 'No se pudo guardar' : 'Guardado: $out');
+        }),
+      ]);
+    },
   );
 }

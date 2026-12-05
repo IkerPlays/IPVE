@@ -16,6 +16,10 @@ import 'ffmpeg_builder.dart';
 class DesktopExporter implements Exporter {
   Process? _proc;
   bool _cancelled = false;
+
+  /// Última velocidad de codificación (p.ej. 2.3×) y fps reportados por FFmpeg.
+  static String liveStats = '';
+  String _fps = '0';
   static final Map<VideoCodec, List<EncoderChoice>> _available = {};
 
   Future<bool> _works(String encoder) async {
@@ -120,6 +124,10 @@ class DesktopExporter implements Exporter {
             .transform(utf8.decoder)
             .transform(const LineSplitter())
             .listen((line) {
+              if (line.startsWith('fps=')) _fps = line.substring(4);
+              if (line.startsWith('speed=')) {
+                liveStats = 'Velocidad ${line.substring(6).trim()} · $_fps fps';
+              }
               if (line.startsWith('out_time_us=')) {
                 final us = int.tryParse(line.substring(12));
                 if (us != null && job.totalMs > 0) {

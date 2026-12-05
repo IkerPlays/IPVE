@@ -749,7 +749,7 @@ class _ClipBoxState extends State<_ClipBox> {
           color: kVideoTrack,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: widget.selected ? kAccent : Colors.white12,
+            color: widget.selected ? Colors.white : Colors.white12,
             width: widget.selected ? 2 : 1,
           ),
           boxShadow: widget.dragging
@@ -830,7 +830,7 @@ class _ClipBoxState extends State<_ClipBox> {
         },
         child: Container(
           decoration: BoxDecoration(
-            color: kAccent,
+            color: Colors.white,
             borderRadius: BorderRadius.horizontal(
               left: Radius.circular(left ? 5 : 0),
               right: Radius.circular(left ? 0 : 5),
@@ -1017,7 +1017,7 @@ class _ItemBoxState extends State<_ItemBox> {
               color: widget.color,
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
-                color: widget.selected ? kAccent : Colors.white12,
+                color: widget.selected ? Colors.white : Colors.white12,
                 width: widget.selected ? 2 : 1,
               ),
             ),
@@ -1083,7 +1083,7 @@ class _ItemBoxState extends State<_ItemBox> {
       onHorizontalDragEnd: (_) => ed.commit(label: 'Recortar elemento'),
       child: Container(
         decoration: BoxDecoration(
-          color: kAccent,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(4),
         ),
       ),
