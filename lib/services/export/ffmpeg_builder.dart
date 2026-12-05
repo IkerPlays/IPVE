@@ -718,7 +718,7 @@ FfmpegJob buildFfmpegJob({
   final script = g.join(';\n');
 
   args.addAll([
-    '-filter_complex_script',
+    settings.slashFilterFile ? '-/filter_complex' : '-filter_complex_script',
     '$workDir/graph.txt',
     if (videoMap != null) ...['-map', videoMap],
     if (!settings.isGif) ...['-map', '[aout]'] else '-an',

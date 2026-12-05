@@ -81,6 +81,9 @@ class ExportSettings {
   bool watermark;
   int threads; // 0 = automático
 
+  /// FFmpeg ≥ 7 sustituyó `-filter_complex_script f` por `-/filter_complex f`.
+  bool slashFilterFile;
+
   ExportSettings({
     this.shortSide = 1080,
     this.fps = 30,
@@ -94,6 +97,7 @@ class ExportSettings {
     this.rangeEndMs,
     this.watermark = true,
     this.threads = 0,
+    this.slashFilterFile = false,
   });
 
   bool get audioOnly => const ['mp3', 'm4a', 'wav'].contains(container);

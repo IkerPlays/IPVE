@@ -69,6 +69,21 @@ class DesktopExporter implements Exporter {
     return _available[codec] = result;
   }
 
+  static bool? _slash;
+
+  /// FFmpeg 7+ ya no acepta `-filter_complex_script`; usa `-/filter_complex`.
+  static Future<bool> _useSlash() async {
+    if (_slash != null) return _slash!;
+    try {
+      final r = await Process.run(FfmpegLocator.ffmpeg, ['-hide_banner', '-version']);
+      final m = RegExp(r'version\s+n?(\d+)\.').firstMatch('${r.stdout}');
+      _slash = m == null ? true : int.parse(m[1]!) >= 7;
+    } catch (_) {
+      _slash = true;
+    }
+    return _slash!;
+  }
+
   @override
   Future<EncoderChoice> resolveEncoder(ExportSettings s) async {
     final list = await _detect(s.codec);
@@ -84,6 +99,7 @@ class DesktopExporter implements Exporter {
     required ProgressCallback onProgress,
   }) async {
     _cancelled = false;
+    settings.slashFilterFile = await _useSlash();
     var enc = await resolveEncoder(settings);
     final (w, h) = settings.dimensions(project);
     // NVENC/QSV/AMF H.264 no soportan > 4096 px: se fuerza HEVC o CPU.
@@ -146,14 +162,29 @@ class DesktopExporter implements Exporter {
         return outputPath;
       }
 
+      Future<String> attemptAuto(EncoderChoice e) async {
+        try {
+          return await attempt(e);
+        } on ExportFailure catch (err) {
+          // Opción de script de filtros no reconocida: se prueba la otra sintaxis.
+          if (err.message.contains('Unrecognized option') ||
+              err.message.contains('Option not found')) {
+            settings.slashFilterFile = !settings.slashFilterFile;
+            _slash = settings.slashFilterFile;
+            return await attempt(e);
+          }
+          rethrow;
+        }
+      }
+
       try {
-        return await attempt(enc);
+        return await attemptAuto(enc);
       } on ExportFailure {
         // Si falla el hardware, se reintenta con CPU automáticamente.
         if (!enc.isHardware) rethrow;
         final cpu = (await _detect(settings.codec)).last;
         onProgress(0);
-        return await attempt(cpu);
+        return await attemptAuto(cpu);
       }
     } finally {
       try {

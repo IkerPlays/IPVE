@@ -8,6 +8,17 @@ import 'package:ipve/models/project.dart';
 import 'package:ipve/services/export/export_models.dart';
 import 'package:ipve/services/export/ffmpeg_builder.dart';
 
+/// FFmpeg ≥ 7 usa `-/filter_complex` en vez de `-filter_complex_script`.
+final bool _slash = () {
+  try {
+    final out = Process.runSync('ffmpeg', ['-version']).stdout as String;
+    final m = RegExp(r'version\s+n?(\d+)\.').firstMatch(out);
+    return m == null ? true : int.parse(m[1]!) >= 7;
+  } catch (_) {
+    return false;
+  }
+}();
+
 /// Genera medios sintéticos y ejecuta FFmpeg real con la orden construida.
 /// Se omite si ffmpeg no está instalado.
 void main() {
@@ -132,7 +143,7 @@ void main() {
     c1.afx = AudioFx(voice: 'telephone', mid: 3);
 
     final out = '${dir.path}/out.mp4';
-    final settings = ExportSettings(shortSide: 720, fps: 30, quality: Quality.low);
+    final settings = ExportSettings(slashFilterFile: _slash, shortSide: 720, fps: 30, quality: Quality.low);
     final job = buildFfmpegJob(
       project: project,
       settings: settings,
@@ -164,7 +175,7 @@ void main() {
   }, skip: hasFfmpeg ? false : 'ffmpeg no disponible');
 
   test('dimensiones y bitrate', () {
-    final s = ExportSettings(shortSide: 4320, fps: 60, codec: VideoCodec.hevc);
+    final s = ExportSettings(slashFilterFile: _slash, shortSide: 4320, fps: 60, codec: VideoCodec.hevc);
     final p = Project(name: 'x');
     expect(s.dimensions(p), (7680, 4320));
     final v = Project(name: 'v', aspectW: 9, aspectH: 16);
@@ -229,7 +240,7 @@ void main() {
     final out = '${dir.path}/out.mp4';
     final job = buildFfmpegJob(
       project: project,
-      settings: ExportSettings(shortSide: 360, fps: 30, quality: Quality.low),
+      settings: ExportSettings(slashFilterFile: _slash, shortSide: 360, fps: 30, quality: Quality.low),
       encoder: const EncoderChoice('libx264', 'cpu', VideoCodec.h264),
       outputPath: out,
       fontFile: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
@@ -257,7 +268,7 @@ void main() {
     ], watermark: img, wmCorner: 1);
     Future<double> run(String container, {int? start, int? end, int mb = 0, bool wm = true}) async {
       final out = '${dir.path}/o_$container.$container';
-      final st = ExportSettings(shortSide: 360, fps: 30, quality: Quality.low, container: container, rangeStartMs: start, rangeEndMs: end, targetMb: mb, watermark: wm);
+      final st = ExportSettings(slashFilterFile: _slash, shortSide: 360, fps: 30, quality: Quality.low, container: container, rangeStartMs: start, rangeEndMs: end, targetMb: mb, watermark: wm);
       final enc = container == 'webm' ? const EncoderChoice('libx264', 'cpu', VideoCodec.h264) : const EncoderChoice('libx264', 'cpu', VideoCodec.h264);
       final job = buildFfmpegJob(project: project, settings: st, encoder: enc, outputPath: out, fontFile: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', workDir: dir.path);
       File('${dir.path}/graph.txt').writeAsStringSync(job.filterScript);
