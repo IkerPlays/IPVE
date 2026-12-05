@@ -1,7 +1,7 @@
 # IPVE — Iker's Professional Video Editor
 
 Editor de vídeo para **Windows** y **Android** (Flutter), con exportación de hasta **8K** y **120 fps**,
-codificación acelerada por GPU y **auto-actualizador** integrado.
+codificación acelerada por GPU y **auto-actualizador** integrado. Hecho por Iker´s Studio.
 
 ## Funciones
 
