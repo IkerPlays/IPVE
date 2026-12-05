@@ -870,6 +870,37 @@ Future<void> showMotionSheet(BuildContext context, EditorState ed) {
               if (c.kind == ClipKind.video)
                 SwitchListTile(
                   dense: true,
+                  title: const Text('Estabilizar imagen'),
+                  subtitle: const Text('Solo al exportar',
+                      style: TextStyle(fontSize: 11)),
+                  value: fx.stabilize,
+                  onChanged: (v) {
+                    set(() => fx.stabilize = v);
+                    end();
+                  },
+                ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text('Multiplicar en cuadrícula',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(spacing: 8, children: [
+                  for (final n in const [1, 2, 3, 4])
+                    ChoiceChip(
+                      label: Text(n == 1 ? 'No' : '$n×$n'),
+                      selected: fx.grid == n,
+                      onSelected: (_) {
+                        set(() => fx.grid = n);
+                        end();
+                      },
+                    ),
+                ]),
+              ),
+              if (c.kind == ClipKind.video)
+                SwitchListTile(
+                  dense: true,
                   title: const Text('Rampa de velocidad'),
                   subtitle: const Text('Cambia la velocidad gradualmente de inicio a fin',
                       style: TextStyle(fontSize: 11)),

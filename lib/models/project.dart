@@ -91,6 +91,8 @@ class ClipFx {
   double maskSize, maskFeather, maskRound;
   bool ramp; // rampa de velocidad lineal (c.speed = media)
   double rampFrom, rampTo;
+  bool stabilize;
+  int grid; // 1 = normal, 2..4 = cuadrícula NxN del mismo clip
   bool smooth; // cámara lenta con interpolación de fotogramas
   bool chroma;
   int chromaColor;
@@ -103,6 +105,8 @@ class ClipFx {
     this.maskFeather = 0,
     this.maskRound = 0.25,
     this.smooth = false,
+    this.stabilize = false,
+    this.grid = 1,
     this.ramp = false,
     this.rampFrom = 1,
     this.rampTo = 2,
@@ -140,6 +144,8 @@ class ClipFx {
       cropAspect.isEmpty &&
       maskShape == 'none' &&
       !smooth &&
+      !stabilize &&
+      grid == 1 &&
       !ramp &&
       !chroma;
 
@@ -166,6 +172,8 @@ class ClipFx {
     'maskFeather': maskFeather,
     'maskRound': maskRound,
     'smooth': smooth,
+    'stabilize': stabilize,
+    'grid': grid,
     'ramp': ramp,
     'rampFrom': rampFrom,
     'rampTo': rampTo,
@@ -198,6 +206,8 @@ class ClipFx {
       maskFeather: d('maskFeather', 0),
       maskRound: d('maskRound', 0.25),
       smooth: j['smooth'] ?? false,
+      stabilize: j['stabilize'] ?? false,
+      grid: j['grid'] ?? 1,
       ramp: j['ramp'] ?? false,
       rampFrom: d('rampFrom', 1),
       rampTo: d('rampTo', 2),

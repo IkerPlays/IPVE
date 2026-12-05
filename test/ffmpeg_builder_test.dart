@@ -184,6 +184,8 @@ void main() {
       ..rampFrom = 0.5
       ..rampTo = 2;
     clips[3].speed = 1.25;
+    clips[0].fx.stabilize = true;
+    clips[1].fx.grid = 2;
     clips[4].speed = 0.5;
     clips[4].fx.smooth = true;
     clips[4].outMs = 1000;

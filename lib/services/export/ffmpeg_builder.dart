@@ -182,6 +182,7 @@ FfmpegJob buildFfmpegJob({
         v.add('minterpolate=fps=$fps:mi_mode=mci:mc_mode=aobmc:vsbmc=1');
       }
     }
+    if (fx.stabilize && !isImg) v.add('deshake=rx=16:ry=16:edge=mirror');
     v.add('fps=$fps');
     switch (c.rotation % 360) {
       case 90:
@@ -241,6 +242,26 @@ FfmpegJob buildFfmpegJob({
         "scale=w='trunc($w*$z/2)*2':h='trunc($h*$z/2)*2':eval=frame:flags=bilinear",
       );
       v.add("crop=$w:$h:x='(iw-$w)/2*(1+$px)':y='(ih-$h)/2*(1+$py)'");
+    }
+    if (fx.grid > 1) {
+      final n = fx.grid.clamp(2, 4);
+      final tw = (w ~/ n) & ~1, th = (h ~/ n) & ~1;
+      final outs = [for (var k = 0; k < n * n; k++) 'gs${i}_$k'];
+      g.add('[$inLabel]${v.join(',')},split=${n * n}${outs.map((o) => '[$o]').join()}');
+      for (var k = 0; k < n * n; k++) {
+        g.add('[${outs[k]}]scale=$tw:$th,setsar=1[gt${i}_$k]');
+      }
+      final layout = [
+        for (var k = 0; k < n * n; k++) '${(k % n) * tw}_${(k ~/ n) * th}',
+      ].join('|');
+      g.add(
+        '${[for (var k = 0; k < n * n; k++) '[gt${i}_$k]'].join()}'
+        'xstack=inputs=${n * n}:layout=$layout:fill=black[gx$i]',
+      );
+      inLabel = 'gx$i';
+      v.clear();
+      v.add('scale=$w:$h:flags=bilinear');
+      v.add('setsar=1');
     }
     if (fx.chroma || fx.maskShape != 'none') {
       v.add('format=rgba');
