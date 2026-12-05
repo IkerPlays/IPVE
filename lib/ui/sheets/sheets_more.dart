@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/keyframes.dart';
 import '../../models/project.dart';
 import '../../state/editor_state.dart';
 import '../theme.dart';
@@ -106,9 +107,63 @@ Future<void> showOverlaySheet(BuildContext context, EditorState ed) {
           if (o.kind == ClipKind.video && o.hasAudio)
             _slider('Volumen', '${(o.volume * 100).round()}%', o.volume, 0, 2,
                 (v) => set(() => o.volume = v), end),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(children: [
+              const Text('Fotogramas clave',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              const Spacer(),
+              TextButton.icon(
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('En el cursor'),
+                onPressed: () {
+                  final rel = (ed.playheadMs - o.startMs).clamp(0, o.durationMs);
+                  o.keys.removeWhere((k) => (k.ms - rel).abs() < 40);
+                  o.keys.add(Keyframe(
+                      ms: rel, x: o.x, y: o.y, scale: o.scale, opacity: o.opacity));
+                  o.keys.sort((a, b) => a.ms.compareTo(b.ms));
+                  ed.touch();
+                  ed.commit(label: 'Fotograma clave');
+                  setS(() {});
+                },
+              ),
+            ]),
+          ),
+          for (final k in o.keys)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.diamond, size: 16),
+              title: Text('${(k.ms / 1000).toStringAsFixed(2)} s · '
+                  'x ${(k.x * 100).round()}% y ${(k.y * 100).round()}% '
+                  '· ${(k.scale * 100).round()}% · op ${(k.opacity * 100).round()}%'),
+              subtitle: Wrap(spacing: 6, children: [
+                for (final c in curveLabels.entries)
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(c.value, style: const TextStyle(fontSize: 11)),
+                    selected: k.curve == c.key,
+                    onSelected: (_) {
+                      k.curve = c.key;
+                      ed.commit(label: 'Curva de interpolación');
+                      setS(() {});
+                    },
+                  ),
+              ]),
+              trailing: IconButton(
+                icon: const Icon(Icons.close, size: 16),
+                onPressed: () {
+                  o.keys.remove(k);
+                  ed.commit(label: 'Quitar fotograma clave');
+                  setS(() {});
+                },
+              ),
+              onTap: () => ed.seek(o.startMs + k.ms),
+            ),
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
-            child: Text('Las capas se exportan en Windows. En Android aún no.',
+            child: Text(
+                'Ajusta los deslizadores y pulsa "En el cursor" en cada instante; con 2 o más fotogramas la capa se anima. Las capas se exportan en Windows. En Android aún no.',
                 style: TextStyle(color: Colors.white54, fontSize: 11)),
           ),
         ]);

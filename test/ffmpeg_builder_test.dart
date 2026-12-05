@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ipve/models/keyframes.dart';
 import 'package:ipve/models/project.dart';
 import 'package:ipve/services/export/export_models.dart';
 import 'package:ipve/services/export/ffmpeg_builder.dart';
@@ -92,7 +93,12 @@ void main() {
         outMs: 3000,
         x: 0.2,
         y: 0.8,
-        track: 1));
+        track: 1,
+        keys: [
+          Keyframe(ms: 0, x: 0.2, y: 0.8, scale: 0.2, opacity: 0.2),
+          Keyframe(ms: 1500, x: 0.8, y: 0.3, scale: 0.4, opacity: 1, curve: 'easeIn'),
+          Keyframe(ms: 2500, x: 0.5, y: 0.5, scale: 0.3, opacity: 0.6),
+        ]));
     project.texts.add(TextItem(
         text: "Hola: 'mundo'\n100% ñandú",
         startMs: 500,
@@ -147,5 +153,22 @@ void main() {
     final v = Project(name: 'v', aspectW: 9, aspectH: 16);
     expect(s.dimensions(v), (4320, 7680));
     expect(s.bitrate(7680, 4320, VideoCodec.hevc), lessThanOrEqualTo(180000000));
+  });
+
+  test('interpolación de keyframes y curvas', () {
+    final ks = [
+      Keyframe(ms: 0, x: 0, curve: 'linear'),
+      Keyframe(ms: 1000, x: 1, curve: 'hold'),
+      Keyframe(ms: 2000, x: 0.5),
+    ];
+    expect(evalKeyframes(ks, -100, KeyProp.x), 0);
+    expect(evalKeyframes(ks, 500, KeyProp.x), closeTo(0.5, 1e-9));
+    expect(evalKeyframes(ks, 1500, KeyProp.x), 1); // hold
+    expect(evalKeyframes(ks, 5000, KeyProp.x), 0.5);
+    expect(evalKeyframes([], 0, KeyProp.x), isNull);
+    expect(applyCurve('easeIn', 0.5), 0.25);
+    expect(applyCurve('easeInOut', 0.5), closeTo(0.5, 1e-9));
+    final back = Keyframe.fromJson(ks[1].toJson());
+    expect(back.curve, 'hold');
   });
 }

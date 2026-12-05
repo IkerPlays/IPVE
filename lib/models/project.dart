@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
 
+import 'keyframes.dart';
+
 const _uuid = Uuid();
 String newId() => _uuid.v4();
 
@@ -373,6 +375,7 @@ class OverlayItem {
   double volume;
   int track; // pista de capa (0 = más baja)
   String? thumbPath;
+  List<Keyframe> keys; // tiempos relativos al inicio de la capa
 
   OverlayItem({
     String? id,
@@ -391,7 +394,19 @@ class OverlayItem {
     this.volume = 1,
     this.track = 0,
     this.thumbPath,
-  }) : id = id ?? newId();
+    List<Keyframe>? keys,
+  })  : keys = keys ?? [],
+        id = id ?? newId();
+
+  /// Valor animado en el instante absoluto [absMs] de la línea de tiempo.
+  double valueAt(KeyProp p, int absMs) =>
+      evalKeyframes(keys, absMs - startMs, p) ??
+      switch (p) {
+        KeyProp.x => x,
+        KeyProp.y => y,
+        KeyProp.scale => scale,
+        KeyProp.opacity => opacity,
+      };
 
   int get durationMs => (outMs - inMs).clamp(1, 1 << 31);
   int get endMs => startMs + durationMs;
@@ -413,6 +428,7 @@ class OverlayItem {
         volume: volume,
         track: track,
         thumbPath: thumbPath,
+        keys: keys.map((k) => k.copy()).toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -432,6 +448,7 @@ class OverlayItem {
         'volume': volume,
         'track': track,
         'thumbPath': thumbPath,
+        'keys': keys.map((k) => k.toJson()).toList(),
       };
 
   factory OverlayItem.fromJson(Map<String, dynamic> j) => OverlayItem(
@@ -452,6 +469,10 @@ class OverlayItem {
         volume: (j['volume'] ?? 1).toDouble(),
         track: j['track'] ?? 0,
         thumbPath: j['thumbPath'],
+        keys: [
+          for (final k in (j['keys'] as List? ?? []))
+            Keyframe.fromJson(Map<String, dynamic>.from(k))
+        ],
       );
 }
 

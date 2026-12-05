@@ -1,3 +1,4 @@
+import '../../models/keyframes.dart';
 import '../../models/project.dart';
 import 'export_models.dart';
 
@@ -247,13 +248,19 @@ FfmpegJob buildFfmpegJob({
         'trim=start=${_s(o.inMs / 1000)}:end=${_s(o.outMs / 1000)}',
       'setpts=PTS-STARTPTS+${_s(o.startMs / 1000)}/TB',
       'fps=$fps',
-      'scale=$ovw:-2',
+      if (o.keys.length >= 2)
+        "scale=w='max(16,trunc($w*(${keyframeExpr(o.keys, o.startMs, KeyProp.scale)})/2)*2)':h=-2:eval=frame"
+      else
+        'scale=$ovw:-2',
       'format=rgba',
-      if (o.opacity < 1) 'colorchannelmixer=aa=${_s(o.opacity)}',
+      if (o.keys.length >= 2)
+        "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(${keyframeExpr(o.keys, o.startMs, KeyProp.opacity, tv: 'T')},0,1)'"
+      else if (o.opacity < 1)
+        'colorchannelmixer=aa=${_s(o.opacity)}',
     ];
     g.add('[$idx:v]${chain.join(',')}[ov$k]');
     final next = 'vo$k';
-    g.add("[$vLabel][ov$k]overlay=x=${_s(w * o.x)}-w/2:y=${_s(h * o.y)}-h/2"
+    g.add("[$vLabel][ov$k]overlay=x=${o.keys.length >= 2 ? "'$w*(${keyframeExpr(o.keys, o.startMs, KeyProp.x)})-w/2'" : '${_s(w * o.x)}-w/2'}:y=${o.keys.length >= 2 ? "'$h*(${keyframeExpr(o.keys, o.startMs, KeyProp.y)})-h/2'" : '${_s(h * o.y)}-h/2'}"
         ":format=auto:eof_action=pass"
         ":enable='between(t,${_s(o.startMs / 1000)},${_s(o.endMs / 1000)})'[$next]");
     vLabel = next;

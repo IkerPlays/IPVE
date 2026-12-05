@@ -104,7 +104,8 @@ String _easeExpr(String curve, String u) {
 
 /// Expresión de FFmpeg (variable `t` en segundos absolutos) equivalente a
 /// [evalKeyframes]. [startMs] es el inicio del elemento en la línea de tiempo.
-String keyframeExpr(List<Keyframe> keys, int startMs, KeyProp prop) {
+String keyframeExpr(List<Keyframe> keys, int startMs, KeyProp prop,
+    {String tv = 't'}) {
   final ks = [...keys]..sort((a, b) => a.ms.compareTo(b.ms));
   if (ks.length == 1) return _n(_get(ks.first, prop));
   double ts(Keyframe k) => (startMs + k.ms) / 1000;
@@ -113,10 +114,10 @@ String keyframeExpr(List<Keyframe> keys, int startMs, KeyProp prop) {
   for (var i = ks.length - 2; i >= 0; i--) {
     final a = ks[i], b = ks[i + 1];
     final dt = math.max(ts(b) - ts(a), 0.001);
-    final u = '((t-${_n(ts(a))})/${_n(dt)})';
+    final u = '(($tv-${_n(ts(a))})/${_n(dt)})';
     final va = _get(a, prop), vb = _get(b, prop);
     final seg = '(${_n(va)}+(${_n(vb - va)})*${_easeExpr(a.curve, u)})';
-    expr = 'if(lt(t,${_n(ts(b))}),$seg,$expr)';
+    expr = 'if(lt($tv,${_n(ts(b))}),$seg,$expr)';
   }
-  return 'if(lt(t,${_n(ts(ks.first))}),${_n(_get(ks.first, prop))},$expr)';
+  return 'if(lt($tv,${_n(ts(ks.first))}),${_n(_get(ks.first, prop))},$expr)';
 }

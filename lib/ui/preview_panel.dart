@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../models/keyframes.dart';
 import '../models/project.dart';
 import '../services/preview_controller.dart';
 import '../state/editor_state.dart';
@@ -52,7 +53,7 @@ class PreviewPanel extends StatelessWidget {
                           if (!editor.project.isHidden('o${o.track}') &&
                               ms >= o.startMs &&
                               ms < o.endMs)
-                            _OverlayView(item: o, size: box.biggest, preview: preview),
+                            _OverlayView(item: o, size: box.biggest, preview: preview, ms: ms),
                         for (final t in editor.project.texts)
                           if (!editor.project.isHidden('text') &&
                               ms >= t.startMs &&
@@ -75,11 +76,16 @@ class _OverlayView extends StatelessWidget {
   final OverlayItem item;
   final Size size;
   final PreviewController preview;
-  const _OverlayView({required this.item, required this.size, required this.preview});
+  final int ms;
+  const _OverlayView(
+      {required this.item,
+      required this.size,
+      required this.preview,
+      required this.ms});
 
   @override
   Widget build(BuildContext context) {
-    final w = size.width * item.scale;
+    final w = size.width * item.valueAt(KeyProp.scale, ms);
     final vc = item.kind == ClipKind.video ? preview.overlayVideo(item.id) : null;
     final Widget content = item.kind == ClipKind.image
         ? Image.file(File(item.path), fit: BoxFit.contain)
@@ -87,12 +93,12 @@ class _OverlayView extends StatelessWidget {
             ? Video(controller: vc, controls: NoVideoControls, fill: Colors.transparent)
             : const SizedBox();
     return Positioned(
-      left: size.width * item.x,
-      top: size.height * item.y,
+      left: size.width * item.valueAt(KeyProp.x, ms),
+      top: size.height * item.valueAt(KeyProp.y, ms),
       child: FractionalTranslation(
         translation: const Offset(-0.5, -0.5),
         child: Opacity(
-          opacity: item.opacity,
+          opacity: item.valueAt(KeyProp.opacity, ms).clamp(0.0, 1.0),
           child: SizedBox(
             width: w,
             child: item.kind == ClipKind.video
