@@ -835,6 +835,10 @@ class Project {
   List<OverlayItem> overlays;
   List<Marker> markers;
   List<String> tags;
+  String? watermark; // ruta de la imagen de marca de agua
+  double wmScale; // ancho relativo
+  double wmOpacity;
+  int wmCorner; // 0 sup-izq, 1 sup-der, 2 inf-izq, 3 inf-der
   List<TrashEntry> trash;
   Map<String, String> trackNames;
   Set<String> mutedTracks;
@@ -855,6 +859,10 @@ class Project {
     List<OverlayItem>? overlays,
     List<Marker>? markers,
     List<String>? tags,
+    this.watermark,
+    this.wmScale = 0.15,
+    this.wmOpacity = 0.7,
+    this.wmCorner = 3,
     List<TrashEntry>? trash,
     Map<String, String>? trackNames,
     Set<String>? mutedTracks,
@@ -940,6 +948,10 @@ class Project {
     'overlays': overlays.map((o) => o.toJson()).toList(),
     'markers': markers.map((m) => m.toJson()).toList(),
     'tags': tags,
+    'watermark': watermark,
+    'wmScale': wmScale,
+    'wmOpacity': wmOpacity,
+    'wmCorner': wmCorner,
     'trash': trash.map((t) => t.toJson()).toList(),
     'trackNames': trackNames,
     'mutedTracks': mutedTracks.toList(),
@@ -968,6 +980,10 @@ class Project {
       overlays: list('overlays', OverlayItem.fromJson),
       markers: list('markers', Marker.fromJson),
       tags: (j['tags'] as List?)?.cast<String>(),
+      watermark: j['watermark'],
+      wmScale: (j['wmScale'] ?? 0.15).toDouble(),
+      wmOpacity: (j['wmOpacity'] ?? 0.7).toDouble(),
+      wmCorner: j['wmCorner'] ?? 3,
       trash: list('trash', TrashEntry.fromJson),
       trackNames: (j['trackNames'] as Map?)?.cast<String, String>(),
       mutedTracks: (j['mutedTracks'] as List?)?.cast<String>().toSet(),

@@ -361,8 +361,10 @@ Future<void> showProjectSheet(BuildContext context, EditorState ed) {
     (_) => StatefulBuilder(
       builder: (ctx, setS) {
         final p = ed.project;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+          child: ListView(
+          shrinkWrap: true,
           children: [
             const Text(
               'Ajustes del proyecto',
@@ -423,8 +425,69 @@ Future<void> showProjectSheet(BuildContext context, EditorState ed) {
                 setS(() {});
               },
             ),
+            ListTile(
+              dense: true,
+              title: const Text('Marca de agua'),
+              subtitle: Text(
+                p.watermark == null ? 'Ninguna' : p.watermark!.split(RegExp(r'[\\/]')).last,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                TextButton(
+                  onPressed: () async {
+                    final r = await FilePicker.pickFiles(type: FileType.image);
+                    final path = r.isEmpty ? null : r.first.path;
+                    if (path != null) {
+                      p.watermark = path;
+                      ed.touch();
+                      ed.commit(label: 'Marca de agua');
+                      setS(() {});
+                    }
+                  },
+                  child: const Text('Elegir'),
+                ),
+                if (p.watermark != null)
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () {
+                      p.watermark = null;
+                      ed.commit(label: 'Quitar marca de agua');
+                      setS(() {});
+                    },
+                  ),
+              ]),
+            ),
+            if (p.watermark != null) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(spacing: 8, children: [
+                  for (final e in const {0: 'Sup. izq.', 1: 'Sup. der.', 2: 'Inf. izq.', 3: 'Inf. der.'}.entries)
+                    ChoiceChip(
+                      label: Text(e.value),
+                      selected: p.wmCorner == e.key,
+                      onSelected: (_) {
+                        p.wmCorner = e.key;
+                        ed.commit(label: 'Marca de agua');
+                        setS(() {});
+                      },
+                    ),
+                ]),
+              ),
+              _slider('Tamaño de la marca', '${(p.wmScale * 100).round()}%', p.wmScale, 0.05, 0.5,
+                  (v) {
+                p.wmScale = v;
+                ed.touch();
+                setS(() {});
+              }, () => ed.commit(label: 'Marca de agua')),
+              _slider('Opacidad de la marca', '${(p.wmOpacity * 100).round()}%', p.wmOpacity, 0.1, 1,
+                  (v) {
+                p.wmOpacity = v;
+                ed.touch();
+                setS(() {});
+              }, () => ed.commit(label: 'Marca de agua')),
+            ],
           ],
-        );
+        ));
       },
     ),
   );
@@ -1358,8 +1421,9 @@ Future<void> showTextMenuSheet(
             }
           }),
           item(Icons.save_alt, 'Exportar subtítulos (.srt)', 'Guarda los textos como archivo SRT', () async {
-            final dir = await FilePicker.getDirectoryPath();
-            if (dir == null) return;
+            final du = await FilePicker.pickDirectory();
+            if (du == null) return;
+            final dir = du.toFilePath(windows: Platform.isWindows);
             final f = File('$dir${Platform.pathSeparator}${ed.project.name}.srt');
             await f.writeAsString(ed.exportSrt());
             if (context.mounted) {

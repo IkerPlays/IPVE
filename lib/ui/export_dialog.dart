@@ -62,9 +62,10 @@ class _ExportDialogState extends State<_ExportDialog> {
     );
     if (dir == null) return null;
     final folder = dir.toFilePath(windows: Platform.isWindows);
-    var candidate = p.join(folder, '$base.mp4');
+    final ext = settings.container;
+    var candidate = p.join(folder, '$base.$ext');
     for (var i = 2; File(candidate).existsSync(); i++) {
-      candidate = p.join(folder, '$base ($i).mp4');
+      candidate = p.join(folder, '$base ($i).$ext');
     }
     return candidate;
   }
@@ -72,7 +73,8 @@ class _ExportDialogState extends State<_ExportDialog> {
   Future<void> _start() async {
     final out = await _pickOutput();
     if (out == null) return;
-    final path = out.toLowerCase().endsWith('.mp4') ? out : '$out.mp4';
+    final ext = Platform.isAndroid ? 'mp4' : settings.container;
+    final path = out.toLowerCase().endsWith('.$ext') ? out : '$out.$ext';
     setState(() {
       phase = _Phase.running;
       progress = 0;
@@ -171,12 +173,44 @@ class _ExportDialogState extends State<_ExportDialog> {
     );
   }
 
+  String _estimate(int w, int h) {
+    final dur = settings.rangeMs(widget.project.totalMs);
+    double bytes;
+    if (settings.audioOnly) {
+      bytes = dur / 1000 * (settings.container == 'wav' ? 192000 : 40000);
+    } else {
+      final br = settings.bitrate(w, h, settings.codec, durationMs: dur);
+      bytes = (br + 256000) / 8 * dur / 1000;
+    }
+    final mb = bytes / 1048576;
+    return mb >= 1024 ? '${(mb / 1024).toStringAsFixed(2)} GB' : '${mb.toStringAsFixed(1)} MB';
+  }
+
   Widget _config(int w, int h) {
     final tooBig = settings.shortSide >= 2160;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (!Platform.isAndroid) ...[
+          const Text('Presets', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final pr in exportPresets)
+              ActionChip(
+                label: Text(pr.label),
+                onPressed: () {
+                  setState(() => settings.applyPreset(pr));
+                  _detect();
+                },
+              ),
+          ]),
+          const SizedBox(height: 12),
+          _drop<String>('Formato', settings.container, [
+            for (final e in containerLabels.entries)
+              DropdownMenuItem(value: e.key, child: Text(e.value)),
+          ], (v) => setState(() => settings.container = v!)),
+        ],
         _drop<int>('Resolución', settings.shortSide, [
           for (final r in resolutionPresets)
             DropdownMenuItem(value: r.shortSide, child: Text(r.label)),
@@ -188,7 +222,7 @@ class _ExportDialogState extends State<_ExportDialog> {
         _drop<VideoCodec>(
           'Códec',
           settings.codec,
-          const [
+          [
             DropdownMenuItem(
               value: VideoCodec.h264,
               child: Text('H.264 (compatible)'),
@@ -197,6 +231,11 @@ class _ExportDialogState extends State<_ExportDialog> {
               value: VideoCodec.hevc,
               child: Text('H.265 / HEVC (menor tamaño, 8K)'),
             ),
+            if (!Platform.isAndroid)
+              DropdownMenuItem(
+                value: VideoCodec.av1,
+                child: Text('AV1 (el más pequeño, más lento)'),
+              ),
           ],
           (v) {
             setState(() => settings.codec = v!);
@@ -217,7 +256,79 @@ class _ExportDialogState extends State<_ExportDialog> {
               _detect();
             },
           ),
+        if (!Platform.isAndroid) ...[
+          Row(children: [
+            Expanded(
+              child: TextFormField(
+                initialValue: settings.bitrateKbps == 0 ? '' : '${settings.bitrateKbps}',
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Bitrate manual (kbps)',
+                  hintText: 'Auto',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() => settings.bitrateKbps = int.tryParse(v) ?? 0),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextFormField(
+                initialValue: settings.targetMb == 0 ? '' : '${settings.targetMb}',
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Tamaño máx. (MB)',
+                  hintText: 'Sin límite',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() => settings.targetMb = int.tryParse(v) ?? 0),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: TextFormField(
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Desde (s)',
+                  hintText: 'Inicio',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() {
+                  final n = double.tryParse(v);
+                  settings.rangeStartMs = n == null ? null : (n * 1000).round();
+                }),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextFormField(
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Hasta (s)',
+                  hintText: 'Final',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() {
+                  final n = double.tryParse(v);
+                  settings.rangeEndMs = n == null ? null : (n * 1000).round();
+                }),
+              ),
+            ),
+          ]),
+          if (widget.project.watermark != null)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Incluir marca de agua'),
+              value: settings.watermark,
+              onChanged: (v) => setState(() => settings.watermark = v),
+            ),
+        ],
         const SizedBox(height: 4),
+        Text(
+          'Tamaño estimado: ${_estimate(w, h)}',
+          style: const TextStyle(color: Colors.white70),
+        ),
         Text(
           'Salida: $w×$h · ${settings.fps} fps',
           style: const TextStyle(fontWeight: FontWeight.w600),
@@ -261,7 +372,8 @@ class _ExportDialogState extends State<_ExportDialog> {
         style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
       ),
       Text(
-        'Transcurrido: ${formatMs(_watch.elapsedMilliseconds)}',
+        'Transcurrido: ${formatMs(_watch.elapsedMilliseconds)}'
+        '${progress > 0.03 ? ' · Restante ≈ ${formatMs((_watch.elapsedMilliseconds * (1 - progress) / progress).round())}' : ''}',
         style: const TextStyle(color: Colors.white54),
       ),
       const SizedBox(height: 8),

@@ -617,6 +617,26 @@ FfmpegJob buildFfmpegJob({
     }
     vLabel = next;
   }
+  // Marca de agua del proyecto
+  final wm = project.watermark;
+  if (settings.watermark && wm != null && wm.isNotEmpty) {
+    final wmIdx = overlayBase + overlays.length;
+    args.addAll(['-i', wm]);
+    final ww = ((w * project.wmScale).round().clamp(16, 8192) ~/ 2) * 2;
+    final mx = (w * 0.02).round();
+    final pos = switch (project.wmCorner) {
+      0 => 'x=$mx:y=$mx',
+      1 => 'x=W-w-$mx:y=$mx',
+      2 => 'x=$mx:y=H-h-$mx',
+      _ => 'x=W-w-$mx:y=H-h-$mx',
+    };
+    g.add(
+      '[$wmIdx:v]scale=$ww:-2,format=rgba,'
+      'colorchannelmixer=aa=${_s(project.wmOpacity)}[wm]',
+    );
+    g.add('[$vLabel][wm]overlay=$pos:format=auto[vwm]');
+    vLabel = 'vwm';
+  }
   g.add('[$vLabel]null[vout]');
 
   // Audio extra (música + audio de capas)
@@ -669,37 +689,66 @@ FfmpegJob buildFfmpegJob({
     g.add('[acat]anull[aout]');
   }
 
+  final c = settings.container;
+  final rs = (settings.rangeStartMs ?? 0).clamp(0, total);
+  final rlen = settings.rangeMs(total);
+  String? videoMap = '[vout]';
+  if (settings.isGif) {
+    final gw = math.min(w, 720) ~/ 2 * 2;
+    g.add(
+      '[vout]fps=${math.min(fps, 20)},scale=$gw:-2:flags=lanczos,split[ga][gb];'
+      '[ga]palettegen=stats_mode=diff[gp];[gb][gp]paletteuse=dither=bayer:bayer_scale=4[gif]',
+    );
+    g.add('[aout]anullsink');
+    videoMap = '[gif]';
+  } else if (settings.audioOnly) {
+    g.add('[vout]nullsink');
+    videoMap = null;
+  }
   final script = g.join(';\n');
 
   args.addAll([
     '-filter_complex_script',
     '$workDir/graph.txt',
-    '-map',
-    '[vout]',
-    '-map',
-    '[aout]',
+    if (videoMap != null) ...['-map', videoMap],
+    if (!settings.isGif) ...['-map', '[aout]'] else '-an',
+    if (rs > 0) ...['-ss', _s(rs / 1000)],
     '-t',
-    _s(total / 1000),
-    ..._videoEncoderArgs(settings, encoder, w, h),
-    '-pix_fmt',
-    'yuv420p',
-    '-g',
-    '${fps * 2}',
-    '-c:a',
-    'aac',
-    '-b:a',
-    '256k',
-    '-ar',
-    '48000',
-    '-movflags',
-    '+faststart',
-    '-progress',
-    'pipe:1',
-    '-nostats',
-    outputPath,
+    _s(rlen / 1000),
   ]);
+  if (settings.isGif) {
+    args.addAll(['-loop', '0']);
+  } else if (settings.audioOnly) {
+    switch (c) {
+      case 'mp3':
+        args.addAll(['-c:a', 'libmp3lame', '-b:a', '320k']);
+      case 'wav':
+        args.addAll(['-c:a', 'pcm_s16le']);
+      default:
+        args.addAll(['-c:a', 'aac', '-b:a', '256k']);
+    }
+    args.addAll(['-ar', '48000']);
+  } else {
+    if (c == 'webm') {
+      final br = settings.bitrate(w, h, VideoCodec.h264, durationMs: rlen);
+      args.addAll([
+        '-c:v', 'libvpx-vp9', '-b:v', '$br', '-deadline', 'realtime',
+        '-cpu-used', '6', '-row-mt', '1', '-pix_fmt', 'yuv420p',
+        '-c:a', 'libopus', '-b:a', '160k', '-ar', '48000',
+      ]);
+    } else {
+      args.addAll([
+        ..._videoEncoderArgs(settings, encoder, w, h, rlen),
+        '-pix_fmt', 'yuv420p',
+        '-g', '${fps * 2}',
+        '-c:a', 'aac', '-b:a', '256k', '-ar', '48000',
+        if (c == 'mp4' || c == 'mov') ...['-movflags', '+faststart'],
+      ]);
+    }
+  }
+  args.addAll(['-progress', 'pipe:1', '-nostats', outputPath]);
 
-  return FfmpegJob(args, script, textFiles, total);
+  return FfmpegJob(args, script, textFiles, rlen);
 }
 
 List<String> _videoEncoderArgs(
@@ -707,8 +756,9 @@ List<String> _videoEncoderArgs(
   EncoderChoice enc,
   int w,
   int h,
+  int durationMs,
 ) {
-  final br = s.bitrate(w, h, enc.codec);
+  final br = s.bitrate(w, h, enc.codec, durationMs: durationMs);
   final maxr = (br * 1.5).round();
   final tag = enc.codec == VideoCodec.hevc ? ['-tag:v', 'hvc1'] : <String>[];
   switch (enc.family) {
@@ -763,6 +813,20 @@ List<String> _videoEncoderArgs(
         Quality.high => enc.codec == VideoCodec.hevc ? 24 : 19,
         Quality.max => enc.codec == VideoCodec.hevc ? 20 : 16,
       };
+      if (enc.codec == VideoCodec.av1) {
+        return [
+          '-c:v', enc.name, '-preset', '8', '-crf', '${crf + 8}',
+          '-svtav1-params', 'tune=0',
+        ];
+      }
+      if (s.bitrateKbps > 0 || s.targetMb > 0) {
+        // Tamaño/bitrate pedido: se respeta con una sola pasada limitada.
+        return [
+          '-c:v', enc.name, '-preset', 'medium', '-b:v', '$br',
+          '-maxrate', '$maxr', '-bufsize', '${br * 2}', '-threads', '0',
+          ...tag,
+        ];
+      }
       return [
         '-c:v',
         enc.name,

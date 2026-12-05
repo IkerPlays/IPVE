@@ -245,6 +245,38 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
+  test('contenedores, rango, marca de agua y tamaño objetivo', () async {
+    if (!hasFfmpeg) return;
+    final dir = Directory.systemTemp.createTempSync('ipve_ct');
+    final a = '${dir.path}/a.mp4';
+    final img = '${dir.path}/w.png';
+    expect(Process.runSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=3', '-f', 'lavfi', '-i', 'sine=f=440:d=3', '-c:v', 'libx264', '-c:a', 'aac', '-shortest', a]).exitCode, 0);
+    expect(Process.runSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=200x100', '-frames:v', '1', img]).exitCode, 0);
+    final project = Project(name: 'c', clips: [
+      MediaClip(path: a, name: 'x', kind: ClipKind.video, sourceDurationMs: 3000, width: 640, height: 360, hasAudio: true, inMs: 0, outMs: 3000),
+    ], watermark: img, wmCorner: 1);
+    Future<double> run(String container, {int? start, int? end, int mb = 0, bool wm = true}) async {
+      final out = '${dir.path}/o_$container.$container';
+      final st = ExportSettings(shortSide: 360, fps: 30, quality: Quality.low, container: container, rangeStartMs: start, rangeEndMs: end, targetMb: mb, watermark: wm);
+      final enc = container == 'webm' ? const EncoderChoice('libx264', 'cpu', VideoCodec.h264) : const EncoderChoice('libx264', 'cpu', VideoCodec.h264);
+      final job = buildFfmpegJob(project: project, settings: st, encoder: enc, outputPath: out, fontFile: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', workDir: dir.path);
+      File('${dir.path}/graph.txt').writeAsStringSync(job.filterScript);
+      final r = await Process.run('ffmpeg', job.args);
+      expect(r.exitCode, 0, reason: '$container ${r.stderr}\n${job.filterScript}');
+      final pr = Process.runSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]);
+      return double.parse((pr.stdout as String).trim());
+    }
+    expect(await run('mp4'), closeTo(3, 0.3));
+    expect(await run('mkv', start: 500, end: 2500), closeTo(2, 0.3));
+    expect(await run('mov', mb: 1), closeTo(3, 0.3));
+    expect(await run('webm'), closeTo(3, 0.3));
+    expect(await run('gif'), closeTo(3, 0.4));
+    expect(await run('mp3', wm: false), closeTo(3, 0.3));
+    expect(await run('wav'), closeTo(3, 0.3));
+    expect(await run('m4a'), closeTo(3, 0.3));
+    dir.deleteSync(recursive: true);
+  });
+
   test('interpolación de keyframes y curvas', () {
     final ks = [
       Keyframe(ms: 0, x: 0, curve: 'linear'),

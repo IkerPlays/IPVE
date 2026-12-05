@@ -46,8 +46,16 @@ class DesktopExporter implements Exporter {
   Future<List<EncoderChoice>> _detect(VideoCodec codec) async {
     final cached = _available[codec];
     if (cached != null) return cached;
-    final base = codec == VideoCodec.h264 ? 'h264' : 'hevc';
-    final cpu = codec == VideoCodec.h264 ? 'libx264' : 'libx265';
+    final base = switch (codec) {
+      VideoCodec.h264 => 'h264',
+      VideoCodec.hevc => 'hevc',
+      VideoCodec.av1 => 'av1',
+    };
+    final cpu = switch (codec) {
+      VideoCodec.h264 => 'libx264',
+      VideoCodec.hevc => 'libx265',
+      VideoCodec.av1 => 'libsvtav1',
+    };
     final result = <EncoderChoice>[];
     for (final fam in ['nvenc', 'qsv', 'amf']) {
       final name = '${base}_$fam';
