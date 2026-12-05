@@ -156,26 +156,46 @@ class MediaTools {
         });
         return r ?? [];
       }
-      final secs = durationMs / 1000;
-      final res = await Process.run(FfmpegLocator.ffmpeg, [
-        '-y',
-        '-loglevel',
-        'error',
-        '-i',
-        path,
-        '-vf',
-        'fps=${(count / secs).toStringAsFixed(5)},scale=-2:120',
-        '-frames:v',
-        '$count',
-        p.join(dir, '${id}_s%02d.jpg'),
-      ]);
-      if (res.exitCode != 0) return [];
-      final out = <String>[];
-      for (var i = 1; i <= count; i++) {
-        final f = p.join(dir, '${id}_s${i.toString().padLeft(2, '0')}.jpg');
-        if (File(f).existsSync()) out.add(f);
+      // Un fotograma por cada instante, con salto rápido (-ss antes de -i):
+      // no decodifica el vídeo entero (antes consumía mucha CPU en grabaciones largas).
+      final out = List<String?>.filled(count, null);
+      Future<void> one(int k) async {
+        final t = durationMs / 1000 * (k + 0.5) / count;
+        final f = p.join(dir, '${id}_s${(k + 1).toString().padLeft(2, '0')}.jpg');
+        final res = await Process.run(FfmpegLocator.ffmpeg, [
+          '-y',
+          '-loglevel',
+          'error',
+          '-ss',
+          t.toStringAsFixed(3),
+          '-i',
+          path,
+          '-frames:v',
+          '1',
+          '-vf',
+          'scale=-2:96',
+          '-q:v',
+          '6',
+          f,
+        ]);
+        if (res.exitCode == 0 && File(f).existsSync()) out[k] = f;
       }
-      return out;
+
+      var next = 0;
+      Future<void> worker() async {
+        while (next < count) {
+          await one(next++);
+        }
+      }
+
+      await Future.wait([worker(), worker()]);
+      final list = out.whereType<String>().toList();
+      if (list.isEmpty) return [];
+      // Huecos: se rellenan con el fotograma válido más cercano.
+      return [
+        for (var k = 0; k < count; k++)
+          out[k] ?? list.reduce((x, y) => x),
+      ];
     } catch (_) {
       return [];
     }

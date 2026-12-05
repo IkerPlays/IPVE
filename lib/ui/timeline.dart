@@ -276,7 +276,9 @@ class _TimelineState extends State<Timeline> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: (d) => _scrub(d.localPosition.dx),
+            onHorizontalDragStart: (_) => widget.preview.beginScrub(),
             onHorizontalDragUpdate: (d) => _scrub(d.localPosition.dx),
+            onHorizontalDragEnd: (_) => widget.preview.endScrub(),
             child: CustomPaint(
               painter: _RulerPainter(pps: pps, width: w, fps: p.fps),
             ),
@@ -425,15 +427,31 @@ class _TimelineState extends State<Timeline> {
         ValueListenableBuilder<int>(
           valueListenable: ed.playhead,
           builder: (_, ms, _) => Positioned(
-            left: _x(ms) - 1,
+            left: _x(ms) - 11,
             top: 0,
             bottom: 0,
-            child: IgnorePointer(
-              child: Container(
-                width: 2,
-                decoration: BoxDecoration(color: Colors.white, boxShadow: [
-                  BoxShadow(color: kAccent.withValues(alpha: 0.4), blurRadius: 2),
-                ]),
+            width: 22,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: (_) => widget.preview.beginScrub(),
+              onHorizontalDragUpdate: (d) =>
+                  widget.preview.seek(ed.playheadMs + (d.delta.dx / pps).round()),
+              onHorizontalDragEnd: (_) => widget.preview.endScrub(),
+              child: Center(
+                child: Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    Container(width: 2, color: Colors.white),
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: kAccent,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -684,7 +702,7 @@ class _ClipBoxState extends State<_ClipBox> {
     final w = width / n;
     final srcLen = clip.sourceDurationMs == 0 ? 1 : clip.sourceDurationMs;
     return Opacity(
-      opacity: 0.7,
+      opacity: 1,
       child: Row(
         children: [
           for (var k = 0; k < n; k++)

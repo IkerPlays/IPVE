@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -295,8 +296,18 @@ class EditorState extends ChangeNotifier {
     }
   }
 
+  /// Regenera las miniaturas de la línea de tiempo que falten (de una en una).
+  Future<void> ensureStrips() async {
+    final thumbs = await ProjectStore.thumbsDir();
+    for (final c in List.of(project.clips)) {
+      if (c.kind != ClipKind.video) continue;
+      final ok = c.strip.isNotEmpty && File(c.strip.first).existsSync();
+      if (!ok) await _buildStrip(c, thumbs.path);
+    }
+  }
+
   Future<void> _buildStrip(MediaClip c, String dir) async {
-    final count = (c.sourceDurationMs / 2000).round().clamp(4, 12).toInt();
+    final count = (c.sourceDurationMs / 2000).round().clamp(6, 30).toInt();
     final r = await MediaTools.strip(
       c.path,
       dir,

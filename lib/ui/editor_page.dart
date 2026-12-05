@@ -39,7 +39,7 @@ class EditorPage extends StatefulWidget {
 }
 
 class _EditorPageState extends State<EditorPage> {
-  late final EditorState editor = EditorState(widget.project);
+  late final EditorState editor = EditorState(widget.project)..ensureStrips();
   late final PreviewController preview = PreviewController(editor);
 
   @override

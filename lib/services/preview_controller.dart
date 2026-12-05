@@ -301,6 +301,7 @@ class PreviewController extends ChangeNotifier {
     // Al arrastrar el cabezal llegan cientos de eventos: se funden en uno,
     // procesando solo el último (evita colas de aperturas de vídeo y lag).
     _pendingSeek = ms;
+    editor.playheadMs = ms.clamp(0, math.max(0, editor.totalMs)).toInt();
     if (_seeking) return;
     _seeking = true;
     try {
@@ -314,6 +315,16 @@ class PreviewController extends ChangeNotifier {
     } finally {
       _seeking = false;
     }
+  }
+
+  /// Arrastre del cabezal: saltos rápidos a fotograma clave para ir a tiempo real.
+  Future<void> beginScrub() async {
+    await _setProp('hr-seek', 'no');
+  }
+
+  Future<void> endScrub() async {
+    await _setProp('hr-seek', 'yes');
+    await seek(editor.playheadMs);
   }
 
   int? _pendingSeek;
