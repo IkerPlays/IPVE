@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/project.dart';
 import '../../state/editor_state.dart';
 import '../theme.dart';
+import 'panel.dart';
 
 Future<String?> askText(
   BuildContext context, {
@@ -58,17 +59,7 @@ Future<void> _sheet(
   EditorState ed,
   WidgetBuilder builder,
 ) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    constraints: const BoxConstraints(maxWidth: 560),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: builder(ctx),
-      ),
-    ),
-  );
+  return showAdaptivePanel(context, builder);
 }
 
 Future<void> showSpeedSheet(BuildContext context, EditorState ed) {

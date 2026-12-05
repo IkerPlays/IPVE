@@ -9,19 +9,10 @@ import '../../services/fonts.dart';
 import '../../models/project.dart';
 import '../../state/editor_state.dart';
 import '../theme.dart';
+import 'panel.dart';
 
 Future<void> _sheet(BuildContext context, WidgetBuilder builder) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    constraints: const BoxConstraints(maxWidth: 620),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: builder(ctx),
-      ),
-    ),
-  );
+  return showAdaptivePanel(context, builder);
 }
 
 Widget _slider(

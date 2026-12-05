@@ -213,6 +213,8 @@ class _EditorPageState extends State<EditorPage> {
             onPopInvokedWithResult: (_, _) => editor.saveNow(),
             child: Scaffold(
               appBar: AppBar(
+                toolbarHeight: 48,
+                centerTitle: true,
                 title: GestureDetector(
                   onTap: _rename,
                   child: Text(
@@ -273,10 +275,28 @@ class _EditorPageState extends State<EditorPage> {
                   ),
                   Padding(
                     padding: const EdgeInsets.only(right: 12),
-                    child: FilledButton.icon(
-                      onPressed: editor.project.clips.isEmpty ? null : _export,
-                      icon: const Icon(Icons.ios_share, size: 18),
-                      label: const Text('Exportar'),
+                    child: Opacity(
+                      opacity: editor.project.clips.isEmpty ? 0.4 : 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(colors: [kAccent, kAccent2]),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: editor.project.clips.isEmpty ? null : _export,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.ios_share, size: 16, color: Colors.black),
+                              SizedBox(width: 6),
+                              Text('Exportar',
+                                  style: TextStyle(
+                                      color: Colors.black, fontWeight: FontWeight.w700)),
+                            ]),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -328,40 +348,69 @@ class _Transport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const mono = TextStyle(
+      fontFeatures: [FontFeature.tabularFigures()],
+      fontSize: 12.5,
+      color: Colors.white70,
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Row(
         children: [
-          IconButton(
-            iconSize: 34,
-            icon: Icon(
-              preview.playing ? Icons.pause_circle : Icons.play_circle,
-              color: kAccent,
-            ),
-            onPressed: editor.project.clips.isEmpty ? null : preview.toggle,
-          ),
-          ValueListenableBuilder<int>(
-            valueListenable: editor.playhead,
-            builder: (_, ms, _) => Text(
-              '${formatTimecode(ms, editor.project.fps)} / ${formatTimecode(editor.totalMs, editor.project.fps)}',
-              style: const TextStyle(
-                fontFeatures: [FontFeature.tabularFigures()],
-                fontSize: 13,
+          Expanded(
+            child: ValueListenableBuilder<int>(
+              valueListenable: editor.playhead,
+              builder: (_, ms, _) => Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: formatTimecode(ms, editor.project.fps),
+                    style: mono.copyWith(color: kAccent, fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: '  /  ${formatTimecode(editor.totalMs, editor.project.fps)}',
+                    style: mono,
+                  ),
+                ]),
               ),
             ),
           ),
-          const Spacer(),
-          const Icon(Icons.zoom_out, size: 16, color: Colors.white54),
-          SizedBox(
-            width: 140,
-            child: Slider(
-              min: 15,
-              max: 600,
-              value: editor.pxPerSecond.clamp(15, 600).toDouble(),
-              onChanged: editor.setZoom,
+          IconButton(
+            tooltip: 'Fotograma anterior',
+            icon: const Icon(Icons.skip_previous_rounded),
+            onPressed: () => editor.stepFrames(-1),
+          ),
+          Container(
+            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            child: IconButton(
+              iconSize: 28,
+              color: Colors.black,
+              icon: Icon(preview.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+              onPressed: editor.project.clips.isEmpty ? null : preview.toggle,
             ),
           ),
-          const Icon(Icons.zoom_in, size: 16, color: Colors.white54),
+          IconButton(
+            tooltip: 'Fotograma siguiente',
+            icon: const Icon(Icons.skip_next_rounded),
+            onPressed: () => editor.stepFrames(1),
+          ),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                const Icon(Icons.zoom_out, size: 16, color: Colors.white54),
+                SizedBox(
+                  width: 120,
+                  child: Slider(
+                    min: 15,
+                    max: 600,
+                    value: editor.pxPerSecond.clamp(15, 600).toDouble(),
+                    onChanged: editor.setZoom,
+                  ),
+                ),
+                const Icon(Icons.zoom_in, size: 16, color: Colors.white54),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -571,8 +620,20 @@ class _Toolbar extends StatelessWidget {
       }
     }
 
-    return SizedBox(
-      height: 64,
+    if (sel != SelectionType.none) {
+      tools.removeRange(0, 5);
+      tools.insert(
+        0,
+        _Tool(Icons.arrow_back_ios_new, 'Atrás', ed.clearSelection),
+      );
+    }
+
+    return Container(
+      height: 70,
+      decoration: const BoxDecoration(
+        color: kPanel,
+        border: Border(top: BorderSide(color: Colors.white10)),
+      ),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -580,29 +641,34 @@ class _Toolbar extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 2),
         itemBuilder: (_, i) {
           final t = tools[i];
-          return InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: t.onTap,
-            child: SizedBox(
-              width: 68,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    t.icon,
-                    size: 22,
-                    color: t.danger ? Colors.redAccent : Colors.white,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    t.label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: t.danger ? Colors.redAccent : Colors.white70,
+          final color = t.onTap == null
+              ? Colors.white30
+              : (t.danger ? Colors.redAccent : Colors.white);
+          return Tooltip(
+            message: t.label,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              hoverColor: Colors.white10,
+              splashColor: kAccent.withValues(alpha: 0.18),
+              onTap: t.onTap,
+              child: SizedBox(
+                width: 72,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(t.icon, size: 24, color: color),
+                    const SizedBox(height: 4),
+                    Text(
+                      t.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: color.withValues(alpha: 0.75),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
